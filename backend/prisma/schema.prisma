@@ -1,0 +1,354 @@
+// ============================================================
+// Prisma Schema — Smart Food Delivery Platform (Phase 1)
+// Database: MariaDB  |  ORM: Prisma
+// ============================================================
+// WHY MARIADB: Production-compatible with MySQL, great for
+// relational integrity (FKs, transactions), easy Prisma support.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  RESTAURANT_OWNER
+  DELIVERY_PARTNER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY_FOR_PICKUP
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  ONLINE
+}
+
+// ─────────────────────────────────────────────────────────────
+// USER MODULE
+// WHY: Single users table with role enum handles multi-role
+// system cleanly without separate tables that create JOIN hell.
+// refreshToken stored here for stateless JWT refresh flow.
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  phone        String?  @unique
+  role         UserRole @default(CUSTOMER)
+
+  // JWT refresh token — hashed, stored for rotation
+  refreshToken String?  @map("refresh_token") @db.Text
+
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  addresses         Address[]
+  orders            Order[]
+  cartItems         Cart?
+  ownedRestaurants  Restaurant[]
+  reviews           Review[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ADDRESS MODULE
+// WHY: Separate table supports multiple saved addresses per
+// user (home, work, etc.) — common in delivery apps.
+// ─────────────────────────────────────────────────────────────
+
+model Address {
+  id         String  @id @default(uuid())
+  userId     String  @map("user_id")
+  label      String  @default("Home") // Home, Work, Other
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  latitude   Float?
+  longitude  Float?
+  isDefault  Boolean @default(false) @map("is_default")
+
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders  Order[]
+
+  @@map("addresses")
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESTAURANT MODULE
+// WHY: ownerId links to User (RESTAURANT_OWNER role).
+// isOpen and isApproved give admin control + owner scheduling.
+// ─────────────────────────────────────────────────────────────
+
+model Restaurant {
+  id          String  @id @default(uuid())
+  ownerId     String  @map("owner_id")
+  name        String
+  description String? @db.Text
+  cuisineType String  @map("cuisine_type") // e.g. "Indian,Chinese"
+  imageUrl    String? @map("image_url")
+
+  // Location
+  address     String
+  city        String
+  pincode     String
+  latitude    Float?
+  longitude   Float?
+
+  // Business config
+  avgDeliveryTime Int     @default(30) @map("avg_delivery_time") // minutes
+  minOrderAmount  Float   @default(0) @map("min_order_amount")
+  deliveryFee     Float   @default(0) @map("delivery_fee")
+
+  // Status
+  isOpen      Boolean @default(true) @map("is_open")
+  isApproved  Boolean @default(false) @map("is_approved") // Admin must approve
+  rating      Float   @default(0)
+  totalRatings Int    @default(0) @map("total_ratings")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner       User         @relation(fields: [ownerId], references: [id])
+  menuItems   MenuItem[]
+  orders      Order[]
+  reviews     Review[]
+
+  @@index([city])
+  @@index([ownerId])
+  @@map("restaurants")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MENU ITEM MODULE
+// WHY: category field enables frontend grouping (Starters,
+// Mains, Desserts). isAvailable lets owner toggle items
+// without deleting them — preserves order history integrity.
+// ─────────────────────────────────────────────────────────────
+
+model MenuItem {
+  id           String  @id @default(uuid())
+  restaurantId String  @map("restaurant_id")
+  name         String
+  description  String? @db.Text
+  price        Float
+  imageUrl     String? @map("image_url")
+  category     String  // e.g. "Starters", "Main Course", "Beverages"
+  isVeg        Boolean @default(false) @map("is_veg")
+  isAvailable  Boolean @default(true) @map("is_available")
+
+  // Soft sort within category
+  sortOrder    Int     @default(0) @map("sort_order")
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+
+  @@index([restaurantId])
+  @@index([category])
+  @@map("menu_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// CART MODULE
+// WHY: One cart per user (1:1). CartItems are the line items.
+// restaurantId on Cart enforces single-restaurant cart (like
+// Zomato — prevents multi-restaurant ordering issues).
+// ─────────────────────────────────────────────────────────────
+
+model Cart {
+  id           String @id @default(uuid())
+  userId       String @unique @map("user_id")
+  restaurantId String @map("restaurant_id")
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cartItems CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id         String @id @default(uuid())
+  cartId     String @map("cart_id")
+  menuItemId String @map("menu_item_id")
+  quantity   Int    @default(1)
+  // Snapshot price at time of adding to cart (price may change)
+  unitPrice  Float  @map("unit_price")
+
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  cart       Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@unique([cartId, menuItemId]) // Prevent duplicate line items
+  @@map("cart_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ORDER MODULE
+// WHY: Order snapshots total amounts (including fee/tax) at
+// order time — amounts must not change if menu prices update.
+// deliveryAddress snapshot prevents issues if user deletes address.
+// ─────────────────────────────────────────────────────────────
+
+model Order {
+  id             String        @id @default(uuid())
+  userId         String        @map("user_id")
+  restaurantId   String        @map("restaurant_id")
+  addressId      String?       @map("address_id")
+
+  // Snapshot delivery address (denormalized for immutability)
+  deliveryAddress String       @map("delivery_address") @db.Text
+
+  status         OrderStatus   @default(PENDING)
+  paymentStatus  PaymentStatus @default(PENDING) @map("payment_status")
+  paymentMethod  PaymentMethod @default(CASH_ON_DELIVERY) @map("payment_method")
+
+  // Amount breakdown
+  subtotal       Float
+  deliveryFee    Float         @map("delivery_fee")
+  taxAmount      Float         @map("tax_amount")
+  totalAmount    Float         @map("total_amount")
+
+  // Optional notes from customer
+  specialInstructions String?  @map("special_instructions") @db.Text
+
+  // Timestamps for lifecycle tracking
+  confirmedAt    DateTime?     @map("confirmed_at")
+  deliveredAt    DateTime?     @map("delivered_at")
+  cancelledAt    DateTime?     @map("cancelled_at")
+
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  user        User        @relation(fields: [userId], references: [id])
+  restaurant  Restaurant  @relation(fields: [restaurantId], references: [id])
+  address     Address?    @relation(fields: [addressId], references: [id])
+  orderItems  OrderItem[]
+  payment     Payment?
+  review      Review?
+
+  @@index([userId])
+  @@index([restaurantId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String @id @default(uuid())
+  orderId      String @map("order_id")
+  menuItemId   String @map("menu_item_id")
+
+  // Snapshot at order time — never references live price
+  itemName     String @map("item_name")
+  itemPrice    Float  @map("item_price")
+  quantity     Int
+
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// PAYMENT MODULE
+// WHY: Separate table keeps financial records cleanly isolated.
+// idempotencyKey prevents duplicate charges on retry.
+// Phase 1 uses COD; Phase 3 adds Razorpay/Stripe fields.
+// ─────────────────────────────────────────────────────────────
+
+model Payment {
+  id                String        @id @default(uuid())
+  orderId           String        @unique @map("order_id")
+  amount            Float
+  currency          String        @default("INR")          // ← ADD
+  status            PaymentStatus @default(PENDING)
+  method            PaymentMethod
+
+  gatewayOrderId    String?       @unique @map("gateway_order_id")
+  gatewayPaymentId  String?       @unique @map("gateway_payment_id")
+  gatewaySignature  String?       @map("gateway_signature") // ← ADD (HMAC verify)
+
+  idempotencyKey    String        @unique @map("idempotency_key")
+
+  failureReason     String?       @map("failure_reason")    // ← ADD
+  attemptCount      Int           @default(0) @map("attempt_count") // ← ADD
+
+  paidAt            DateTime?     @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────
+// REVIEW MODULE
+// WHY: One review per user per order (enforced by @@unique).
+// This prevents fake reviews and ties review to actual order.
+// ─────────────────────────────────────────────────────────────
+
+model Review {
+  id           String @id @default(uuid())
+  userId       String @map("user_id")
+  restaurantId String @map("restaurant_id")
+  orderId      String @unique @map("order_id") // One review per order
+  rating       Int    // 1-5
+  comment      String? @db.Text
+
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user       User       @relation(fields: [userId], references: [id])
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  order      Order      @relation(fields: [orderId], references: [id])
+
+  @@index([restaurantId])
+  @@map("reviews")
+}
+
+
