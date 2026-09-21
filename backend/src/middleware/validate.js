@@ -1,6 +1,5 @@
-// ============================================================
-// src/middleware/validate.js — Validation result handler
-// ============================================================
+
+// Validation result handler
 // WHY: express-validator decorates the request with errors but
 // doesn't stop execution automatically. This middleware checks
 // for validation errors and short-circuits with a 422 response
@@ -13,10 +12,10 @@
 //   router.post("/register",
 //     body("email").isEmail().normalizeEmail(),
 //     body("password").isLength({ min: 8 }),
-//     validate,          // <-- this middleware fires here
+//     validate,          // this middleware fires here
 //     authController.register
 //   );
-// ============================================================
+
 
 import { validationResult } from "express-validator";
 import { sendError } from "../utils/apiResponse.js";
@@ -26,7 +25,7 @@ const validate = (req, res, next) => {
   const errors = validationResult(req);
 
   if (!errors.isEmpty()) {
-    // Format errors into a clean array: [{ field, message }]
+    // Format errors into a clean array
     const formattedErrors = errors.array().map((err) => ({
       field: err.path,
       message: err.msg,

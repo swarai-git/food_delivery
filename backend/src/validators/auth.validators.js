@@ -1,11 +1,3 @@
-// ============================================================
-// src/validators/auth.validators.js — Auth input validation rules
-// ============================================================
-// WHY: Validation rules kept separate from routes keeps route
-// files readable and allows rules to be reused across routes.
-// WHY express-validator over Zod: express-validator integrates
-// directly with Express middleware chain — no transformation step.
-// ============================================================
 
 import { body } from "express-validator";
 
@@ -28,7 +20,7 @@ export const registerValidator = [
     .matches(/[0-9]/).withMessage("Password must contain at least one number."),
 
   body("phone")
-    .optional()
+    .optional({ checkFalsy: true })
     .matches(/^[6-9]\d{9}$/).withMessage("Must be a valid 10-digit Indian mobile number."),
 
   body("role")

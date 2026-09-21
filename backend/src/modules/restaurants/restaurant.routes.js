@@ -1,6 +1,3 @@
-// ============================================================
-// src/modules/restaurants/restaurant.routes.js
-// ============================================================
 
 import { Router } from "express";
 import * as restaurantController from "./restaurant.controller.js";
@@ -11,6 +8,7 @@ import {
   updateRestaurantValidator,
   listRestaurantsValidator,
 } from "../../validators/restaurant.validators.js";
+import { upload } from "../../middleware/upload.js";
 
 const router = Router();
 
@@ -19,7 +17,7 @@ router.get("/", listRestaurantsValidator, validate, restaurantController.listRes
 router.get("/:restaurantId", restaurantController.getRestaurant);
 
 // Protected — Restaurant Owner
-router.use(authenticate); // All routes below require auth
+router.use(authenticate); 
 
 router.get(
   "/owner/my-restaurants",
@@ -27,9 +25,25 @@ router.get(
   restaurantController.getMyRestaurants
 );
 
+router.get(
+  "/owner/restaurants/:restaurantId/analytics",
+  authorize("RESTAURANT_OWNER", "ADMIN"),
+  restaurantController.getOwnerAnalytics
+);
+
+router.post(
+  "/apply",
+  authorize("CUSTOMER"),
+  upload.single("image"),
+  createRestaurantValidator,
+  validate,
+  restaurantController.applyForRestaurant
+);
+
 router.post(
   "/",
   authorize("RESTAURANT_OWNER", "ADMIN"),
+  upload.single("image"),
   createRestaurantValidator,
   validate,
   restaurantController.createRestaurant
@@ -38,6 +52,7 @@ router.post(
 router.patch(
   "/:restaurantId",
   authorize("RESTAURANT_OWNER", "ADMIN"),
+  upload.single("image"),
   updateRestaurantValidator,
   validate,
   restaurantController.updateRestaurant

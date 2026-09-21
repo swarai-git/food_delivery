@@ -1,27 +1,48 @@
-// ============================================================
-// src/modules/menus/menu.service.js
-// ============================================================
 
 import prisma from "../../config/database.js";
 import AppError from "../../utils/AppError.js";
+import { uploadImage, deleteImage } from "../../utils/cloudinary.js";
+import fs from "fs/promises";
 
-// ─── Add Menu Item ────────────────────────────────────────────
-export const addMenuItem = async (restaurantId, ownerId, data) => {
+
+export const addMenuItem = async (restaurantId, ownerId, data, file) => {
   // Verify restaurant ownership
   const restaurant = await prisma.restaurant.findFirst({
     where: { id: restaurantId, ownerId },
   });
 
   if (!restaurant) {
+    if (file) await fs.unlink(file.path).catch(() => {});
     throw new AppError("Restaurant not found or access denied.", 404);
   }
 
+  let imageUrl = data.imageUrl || null;
+  let imagePublicId = null;
+
+  if (file) {
+    // We upload to a different folder "menu-items" as requested by the user
+    const result = await uploadImage(file.path, "menu-items");
+    imageUrl = result.url;
+    imagePublicId = result.publicId;
+    await fs.unlink(file.path).catch(() => {});
+  }
+
+  // Ensure price is float
+  if (data.price) {
+    data.price = parseFloat(data.price);
+  }
+
   return prisma.menuItem.create({
-    data: { ...data, restaurantId },
+    data: { 
+      ...data, 
+      restaurantId,
+      imageUrl,
+      imagePublicId,
+    },
   });
 };
 
-// ─── Get Menu by Restaurant ───────────────────────────────────
+//Get Menu by Restaurant 
 export const getMenuByRestaurant = async (restaurantId) => {
   const items = await prisma.menuItem.findMany({
     where: { restaurantId, isAvailable: true },
@@ -38,8 +59,8 @@ export const getMenuByRestaurant = async (restaurantId) => {
   return grouped;
 };
 
-// ─── Update Menu Item ─────────────────────────────────────────
-export const updateMenuItem = async (menuItemId, restaurantId, ownerId, data) => {
+// Update Menu Item 
+export const updateMenuItem = async (menuItemId, restaurantId, ownerId, data, file) => {
   const menuItem = await prisma.menuItem.findFirst({
     where: {
       id: menuItemId,
@@ -49,16 +70,33 @@ export const updateMenuItem = async (menuItemId, restaurantId, ownerId, data) =>
   });
 
   if (!menuItem) {
+    if (file) await fs.unlink(file.path).catch(() => {});
     throw new AppError("Menu item not found or access denied.", 404);
+  }
+
+  let updateData = { ...data };
+  
+  if (updateData.price) {
+    updateData.price = parseFloat(updateData.price);
+  }
+
+  if (file) {
+    const result = await uploadImage(file.path, "menu-items");
+    updateData.imageUrl = result.url;
+    updateData.imagePublicId = result.publicId;
+    await fs.unlink(file.path).catch(() => {});
+
+    if (menuItem.imagePublicId) {
+      await deleteImage(menuItem.imagePublicId);
+    }
   }
 
   return prisma.menuItem.update({
     where: { id: menuItemId },
-    data,
+    data: updateData,
   });
 };
 
-// ─── Delete Menu Item (soft delete via isAvailable) ──────────
 export const deleteMenuItem = async (menuItemId, restaurantId, ownerId) => {
   const menuItem = await prisma.menuItem.findFirst({
     where: {
@@ -72,10 +110,16 @@ export const deleteMenuItem = async (menuItemId, restaurantId, ownerId) => {
     throw new AppError("Menu item not found or access denied.", 404);
   }
 
-  // Soft delete: mark unavailable instead of deleting
-  // WHY: Hard delete breaks order history (orderItems reference menuItem)
+  if (menuItem.imagePublicId) {
+    await deleteImage(menuItem.imagePublicId);
+  }
+
   return prisma.menuItem.update({
     where: { id: menuItemId },
-    data: { isAvailable: false },
+    data: { 
+      isAvailable: false,
+      imageUrl: null,
+      imagePublicId: null
+    },
   });
 };

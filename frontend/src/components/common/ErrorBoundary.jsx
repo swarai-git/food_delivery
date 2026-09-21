@@ -1,9 +1,4 @@
-// src/components/common/ErrorBoundary.jsx
-// ============================================================
-// React error boundaries must be class components — there is
-// no hook equivalent. This catches any rendering crash in its
-// subtree and shows a fallback UI instead of a white screen.
-// ============================================================
+
 
 import { Component } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
@@ -19,7 +14,6 @@ class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    // In production: send to Sentry / error tracking service
     console.error("ErrorBoundary caught:", error, info);
   }
 

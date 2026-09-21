@@ -1,7 +1,4 @@
-// ============================================================
-// src/modules/cart/cart.routes.js
-// All cart routes require authentication — cart is personal
-// ============================================================
+
 
 import { Router } from "express";
 import * as cartController from "./cart.controller.js";
@@ -11,7 +8,7 @@ import { body } from "express-validator";
 
 const router = Router();
 
-router.use(authenticate); // All cart routes require login
+router.use(authenticate); 
 
 const addItemValidator = [
   body("menuItemId").notEmpty().withMessage("Menu item ID is required."),

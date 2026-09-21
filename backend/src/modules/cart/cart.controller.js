@@ -1,6 +1,3 @@
-// ============================================================
-// src/modules/cart/cart.controller.js
-// ============================================================
 
 import * as cartService from "./cart.service.js";
 import { sendSuccess } from "../../utils/apiResponse.js";

@@ -1,8 +1,3 @@
-// ============================================================
-// src/modules/users/user.routes.js
-// All routes require authentication — these are self-service
-// endpoints. A user can only manage their own data.
-// ============================================================
 
 import { Router } from "express";
 import * as userController from "./user.controller.js";
@@ -21,11 +16,11 @@ const router = Router();
 // All user routes require login
 router.use(authenticate);
 
-// ─── Profile ──────────────────────────────────────────────────
+// Profile 
 router.get("/profile", userController.getProfile);
 router.patch("/profile", updateProfileValidator, validate, userController.updateProfile);
 
-// ─── Password & Account ───────────────────────────────────────
+//  Password & Account 
 router.patch(
   "/change-password",
   changePasswordValidator,
@@ -40,7 +35,7 @@ router.delete(
   userController.deactivateAccount
 );
 
-// ─── Addresses ────────────────────────────────────────────────
+// Addresses 
 router.get("/addresses", userController.getAddresses);
 
 router.post(

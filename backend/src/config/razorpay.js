@@ -1,13 +1,4 @@
-// ============================================================
-// src/config/razorpay.js — Razorpay SDK Singleton
-// ============================================================
-// WHY SINGLETON: Same pattern as your Prisma client.
-// One instance shared across the entire app — no
-// re-initialization on every request.
-//
-// WHY GUARD ON STARTUP: If keys are missing, fail loudly
-// at boot time rather than silently failing on first payment.
-// ============================================================
+
 
 import Razorpay from "razorpay";
 

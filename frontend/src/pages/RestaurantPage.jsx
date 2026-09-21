@@ -89,7 +89,14 @@ const RestaurantPage = () => {
           </button>
           <div className="flex gap-4 pb-5">
             <div className="w-24 h-24 rounded-2xl overflow-hidden bg-gray-100 flex-shrink-0">
-              <img src={`https://placehold.co/96x96/E8334A/ffffff?text=${restaurant.name.slice(0,2).toUpperCase()}`} alt={restaurant.name} className="w-full h-full object-cover" />
+              <img
+  src={restaurant.imageUrl || `https://placehold.co/96x96/E8334A/ffffff?text=${restaurant.name.slice(0,2).toUpperCase()}`}
+  alt={restaurant.name}
+  className="w-full h-full object-cover"
+  onError={(e) => {
+    e.currentTarget.src = `https://placehold.co/96x96/E8334A/ffffff?text=${restaurant.name.slice(0,2).toUpperCase()}`;
+  }}
+/>
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2">
@@ -112,7 +119,7 @@ const RestaurantPage = () => {
                 </span>
                 <span className="flex items-center gap-1 text-sm text-gray-500"><MapPin size={14} className="text-gray-400" />{restaurant.city}</span>
               </div>
-              {restaurant.minOrderAmount > 0 && <p className="text-xs text-gray-400 mt-2">Minimum order: {formatCurrency(restaurant.minOrderAmount)}</p>}
+
             </div>
           </div>
         </div>

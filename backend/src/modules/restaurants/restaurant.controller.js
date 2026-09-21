@@ -1,16 +1,28 @@
-// ============================================================
-// src/modules/restaurants/restaurant.controller.js
-// ============================================================
-
 import * as restaurantService from "./restaurant.service.js";
 import { sendSuccess } from "../../utils/apiResponse.js";
 import { HTTP_STATUS } from "../../config/constants.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 
+export const applyForRestaurant = asyncHandler(async (req, res) => {
+  const restaurant = await restaurantService.createRestaurant(
+    req.user.id,
+    req.body,
+    req.file
+  );
+
+  sendSuccess(
+    res,
+    HTTP_STATUS.CREATED,
+    "Restaurant application submitted. Awaiting admin approval.",
+    { restaurant }
+  );
+});
+
 export const createRestaurant = asyncHandler(async (req, res) => {
   const restaurant = await restaurantService.createRestaurant(
     req.user.id,
-    req.body
+    req.body,
+    req.file
   );
 
   sendSuccess(
@@ -46,7 +58,8 @@ export const updateRestaurant = asyncHandler(async (req, res) => {
   const restaurant = await restaurantService.updateRestaurant(
     req.params.restaurantId,
     req.user.id,
-    req.body
+    req.body,
+    req.file
   );
 
   sendSuccess(res, HTTP_STATUS.OK, "Restaurant updated.", { restaurant });
@@ -72,4 +85,15 @@ export const getMyRestaurants = asyncHandler(async (req, res) => {
   sendSuccess(res, HTTP_STATUS.OK, "Your restaurants retrieved.", {
     restaurants,
   });
+});
+
+//owner analytics
+export const getOwnerAnalytics = asyncHandler(async (req, res) => {
+  const { restaurantId } = req.params;
+  const ownerId = req.user.id;
+  const range = req.query.range || "7d";
+
+  const data = await restaurantService.getOwnerAnalytics(ownerId, restaurantId, { range });
+
+  sendSuccess(res, HTTP_STATUS.OK, "Owner analytics retrieved.", data);
 });

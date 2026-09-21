@@ -1,16 +1,8 @@
-// ============================================================
-// src/modules/cart/cart.service.js
-// ============================================================
-// KEY DESIGN DECISION: Cart enforces single-restaurant rule.
-// If user tries to add from a different restaurant, we throw
-// an error asking them to clear their cart first.
-// This is the same UX as Zomato/Swiggy.
-// ============================================================
+
 
 import prisma from "../../config/database.js";
 import AppError from "../../utils/AppError.js";
 
-// ─── Get Cart ────────────────────────────────────────────────
 export const getCart = async (userId) => {
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -49,9 +41,7 @@ export const getCart = async (userId) => {
   return { cart, subtotal, itemCount };
 };
 
-// ─── Add Item to Cart ─────────────────────────────────────────
 export const addToCart = async (userId, menuItemId, quantity = 1) => {
-  // 1. Verify menu item exists and is available
   const menuItem = await prisma.menuItem.findUnique({
     where: { id: menuItemId },
     include: { restaurant: { select: { id: true, isOpen: true } } },
@@ -67,12 +57,11 @@ export const addToCart = async (userId, menuItemId, quantity = 1) => {
 
   const restaurantId = menuItem.restaurantId;
 
-  // 2. Check existing cart
   const existingCart = await prisma.cart.findUnique({
     where: { userId },
   });
 
-  // 3. Enforce single-restaurant rule
+
   if (existingCart && existingCart.restaurantId !== restaurantId) {
     throw new AppError(
       "Your cart contains items from a different restaurant. Please clear your cart first.",
@@ -80,21 +69,21 @@ export const addToCart = async (userId, menuItemId, quantity = 1) => {
     );
   }
 
-  // 4. Upsert cart (create if doesn't exist)
+
   const cart = await prisma.cart.upsert({
     where: { userId },
     create: { userId, restaurantId },
     update: {},
   });
 
-  // 5. Upsert cart item (update quantity if already in cart)
+  
   const cartItem = await prisma.cartItem.upsert({
     where: { cartId_menuItemId: { cartId: cart.id, menuItemId } },
     create: {
       cartId: cart.id,
       menuItemId,
       quantity,
-      unitPrice: menuItem.price, // Snapshot current price
+      unitPrice: menuItem.price, 
     },
     update: {
       quantity: { increment: quantity },
@@ -104,7 +93,7 @@ export const addToCart = async (userId, menuItemId, quantity = 1) => {
   return cartItem;
 };
 
-// ─── Update Item Quantity ─────────────────────────────────────
+
 export const updateCartItem = async (userId, menuItemId, quantity) => {
   const cart = await prisma.cart.findUnique({ where: { userId } });
 
@@ -113,7 +102,7 @@ export const updateCartItem = async (userId, menuItemId, quantity) => {
   }
 
   if (quantity <= 0) {
-    // Remove item if quantity is 0 or less
+   
     await prisma.cartItem.delete({
       where: { cartId_menuItemId: { cartId: cart.id, menuItemId } },
     });
@@ -126,7 +115,7 @@ export const updateCartItem = async (userId, menuItemId, quantity) => {
   });
 };
 
-// ─── Clear Cart ───────────────────────────────────────────────
+
 export const clearCart = async (userId) => {
   const cart = await prisma.cart.findUnique({ where: { userId } });
 

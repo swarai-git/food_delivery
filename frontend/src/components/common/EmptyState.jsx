@@ -1,4 +1,4 @@
-// src/components/common/EmptyState.jsx
+
 const EmptyState = ({ icon: Icon, title, description, action }) => (
   <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
     {Icon && (

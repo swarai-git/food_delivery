@@ -49,25 +49,37 @@ export const useLogin = () => {
       else navigate("/");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Login failed. Please try again.");
+      const msg = error.response?.data?.message;
+      if (msg !== "EMAIL_NOT_VERIFIED") {
+        toast.error(msg || "Login failed. Please try again.");
+      }
     },
   });
 };
 
 export const useRegister = () => {
-  const { setAuth } = useAuthStore();
-  const navigate = useNavigate();
-
   return useMutation({
     mutationFn: authApi.register,
-    onSuccess: ({ data }) => {
-      setAuth(data.data.user, data.data.accessToken);
-      toast.success("Account created successfully! 🎉");
-      navigate("/");
+    // On success, we don't setAuth because the user isn't logged in yet.
+    // The component will handle showing the success message.
+  });
+};
+
+export const useVerifyEmail = () => {
+  return useMutation({
+    mutationFn: authApi.verifyEmail,
+  });
+};
+
+export const useResendVerification = () => {
+  return useMutation({
+    mutationFn: authApi.resendVerification,
+    onSuccess: () => {
+      toast.success("Verification email resent. Please check your inbox.");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Registration failed.");
-    },
+      toast.error(error.response?.data?.message || "Failed to resend email.");
+    }
   });
 };
 

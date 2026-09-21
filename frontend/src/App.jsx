@@ -12,12 +12,32 @@ const queryClient = new QueryClient({
   },
 });
 
+import useAuthStore from "./store/authStore";
+
+const AppContent = () => {
+  const isInitialized = useAuthStore((state) => state.isInitialized);
+
+  if (!isInitialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="w-8 h-8 border-4 border-primary-200 border-t-primary-500 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <SocketInitializer />
+      <AppRoutes />
+    </>
+  );
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <AuthInitializer />
-      <SocketInitializer />
-      <AppRoutes />
+      <AppContent />
       <Toaster
         position="top-center"
         toastOptions={{

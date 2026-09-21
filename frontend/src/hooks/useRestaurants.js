@@ -31,6 +31,15 @@ export const useMyRestaurants = () => {
   });
 };
 
+export const useOwnerAnalytics = (restaurantId, range) => {
+  return useQuery({
+    queryKey: ["ownerAnalytics", restaurantId, range],
+    queryFn: () => restaurantApi.getOwnerAnalytics(restaurantId, range).then((r) => r.data.data),
+    enabled: !!restaurantId,
+    staleTime: 60 * 1000,
+  });
+};
+
 export const useMenu = (restaurantId) => {
   return useQuery({
     queryKey: ["menu", restaurantId],
@@ -82,5 +91,18 @@ export const useToggleRestaurantStatus = () => {
       queryClient.invalidateQueries({ queryKey: ["myRestaurants"] });
       toast.success(data.message);
     },
+  });
+};
+
+export const useUpdateRestaurant = (restaurantId) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data) => restaurantApi.update(restaurantId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["myRestaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["restaurant", restaurantId] });
+      toast.success("Restaurant updated.");
+    },
+    onError: (err) => toast.error(err.response?.data?.message || "Failed to update restaurant."),
   });
 };

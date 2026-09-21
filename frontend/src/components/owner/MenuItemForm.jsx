@@ -1,8 +1,9 @@
 // src/components/owner/MenuItemForm.jsx
 import { useState } from "react";
-import { X } from "lucide-react";
-import Input from "../common/Input";
+import { X, ImageIcon } from "lucide-react";
+import Input  from "../common/Input";
 import Button from "../common/Button";
+import ImageUpload from "../common/ImageUpload";
 
 const CATEGORIES = [
   "Starters", "Main Course", "Breads", "Rice & Biryani",
@@ -12,11 +13,12 @@ const CATEGORIES = [
 
 const defaultForm = {
   name: "", description: "", price: "",
-  category: "", isVeg: true, isAvailable: true, sortOrder: 0,
+  category: "", isVeg: true, isAvailable: true,
+  sortOrder: 0, imageUrl: "", imageFile: null
 };
 
 const MenuItemForm = ({ onSubmit, onClose, loading, initialValues = {} }) => {
-  const [form, setForm] = useState({ ...defaultForm, ...initialValues });
+  const [form,   setForm]   = useState({ ...defaultForm, ...initialValues });
   const [errors, setErrors] = useState({});
 
   const set = (field) => (e) =>
@@ -24,10 +26,10 @@ const MenuItemForm = ({ onSubmit, onClose, loading, initialValues = {} }) => {
 
   const validate = () => {
     const e = {};
-    if (!form.name.trim())       e.name     = "Name is required.";
+    if (!form.name.trim())     e.name     = "Name is required.";
     if (!form.price || isNaN(form.price) || Number(form.price) < 0)
-                                  e.price    = "Enter a valid price.";
-    if (!form.category)           e.category = "Category is required.";
+                                e.price    = "Enter a valid price.";
+    if (!form.category)         e.category = "Category is required.";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -35,19 +37,27 @@ const MenuItemForm = ({ onSubmit, onClose, loading, initialValues = {} }) => {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!validate()) return;
-    onSubmit({
-      ...form,
-      price: parseFloat(form.price),
-      sortOrder: parseInt(form.sortOrder) || 0,
-    });
+    
+    const formData = new FormData();
+    formData.append("name", form.name);
+    if (form.description) formData.append("description", form.description);
+    formData.append("price", parseFloat(form.price));
+    formData.append("category", form.category);
+    formData.append("isVeg", form.isVeg);
+    formData.append("isAvailable", form.isAvailable);
+    formData.append("sortOrder", parseInt(form.sortOrder) || 0);
+    
+    if (form.imageFile) {
+      formData.append("image", form.imageFile);
+    }
+    
+    onSubmit(formData);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
-      {/* Modal */}
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between rounded-t-2xl z-10">
@@ -123,10 +133,17 @@ const MenuItemForm = ({ onSubmit, onClose, loading, initialValues = {} }) => {
             )}
           </div>
 
+          {/* ── Image Upload ── */}
+          <ImageUpload 
+            label="Food Image"
+            currentImageUrl={form.imageUrl}
+            onChange={(file) => setForm(f => ({ ...f, imageFile: file }))}
+          />
+
           {/* Veg toggle */}
           <div className="flex gap-3">
             {[
-              { value: true,  label: "🟢 Veg" },
+              { value: true,  label: "🟢 Veg"     },
               { value: false, label: "🔴 Non-Veg" },
             ].map((opt) => (
               <button

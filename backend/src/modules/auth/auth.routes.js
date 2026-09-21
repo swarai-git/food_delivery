@@ -1,10 +1,3 @@
-// ============================================================
-// src/modules/auth/auth.routes.js — Auth route definitions
-// ============================================================
-// WHY MODULE-LEVEL ROUTES: Each module owns its routes.
-// The central router (src/routes/index.js) just mounts them.
-// This means adding a new module = add one line in the index.
-// ============================================================
 
 import { Router } from "express";
 import * as authController from "./auth.controller.js";
@@ -21,6 +14,8 @@ const router = Router();
 router.post("/register", registerValidator, validate, authController.register);
 router.post("/login", loginValidator, validate, authController.login);
 router.post("/refresh", authController.refreshToken);
+router.post("/verify-email", authController.verifyEmail);
+router.post("/resend-verification", authController.resendVerificationEmail);
 
 // Protected routes — must be logged in
 router.post("/logout", authenticate, authController.logout);

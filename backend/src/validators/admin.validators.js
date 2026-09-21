@@ -1,6 +1,4 @@
-// ============================================================
-// src/validators/admin.validators.js
-// ============================================================
+
 
 import { query, body, param } from "express-validator";
 

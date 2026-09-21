@@ -1,17 +1,8 @@
-// ============================================================
-// src/utils/socketEmitter.js — Event Emission Helpers
-// ============================================================
-// WHY: Instead of calling getIO().to(...).emit(...) everywhere,
-// these helpers encode WHO receives WHAT event.
-// Services just call emitOrderStatusUpdate(order) and the
-// correct rooms get the correct payload automatically.
-// ============================================================
+
 
 import { getIO } from "../config/socket.js";
 import { SOCKET_EVENTS } from "../config/socketEvents.js";
 
-// ─── Order placed (new order) ─────────────────────────────────
-// Notify: restaurant owner + admin
 export const emitNewOrder = (order) => {
   try {
     const io = getIO();
@@ -41,7 +32,7 @@ export const emitNewOrder = (order) => {
   }
 };
 
-// ─── Order status updated ─────────────────────────────────────
+
 // Notify: customer (personal room) + specific order room + admin
 export const emitOrderStatusUpdate = (order) => {
   try {
@@ -85,7 +76,7 @@ export const emitOrderStatusUpdate = (order) => {
       io.to("admin").emit(SOCKET_EVENTS.ORDER_CANCELLED, payload);
     }
 
-    console.log(`📡 Emitted ORDER_STATUS_UPDATED: ${order.id} → ${order.status}`);
+    console.log(` Emitted ORDER_STATUS_UPDATED: ${order.id} → ${order.status}`);
   } catch (err) {
     console.error("Socket emit error (emitOrderStatusUpdate):", err.message);
   }

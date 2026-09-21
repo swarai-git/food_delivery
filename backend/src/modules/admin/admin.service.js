@@ -1,30 +1,12 @@
-// ============================================================
-// src/modules/admin/admin.service.js
-// ============================================================
-// Admin-only operations:
-//   - Restaurant approval / rejection
-//   - User management (list, view, activate/deactivate)
-//   - All orders with filters (status, restaurant, date range)
-//   - Platform stats (users, orders, revenue, restaurants)
-//
-// DESIGN NOTES:
-// - Stats use prisma.$transaction with parallel queries for
-//   efficiency — all counts run simultaneously, not sequentially.
-// - Revenue calculated only from DELIVERED orders (the only
-//   state where payment is guaranteed complete).
-// - Date range filtering on orders uses gte/lte on createdAt.
-// - Admin cannot deactivate themselves (guard in service).
-// - User search does a case-insensitive LIKE on name + email.
-// ============================================================
+
 
 import prisma from "../../config/database.js";
 import AppError from "../../utils/AppError.js";
 import { PAGINATION } from "../../config/constants.js";
+import bcrypt from "bcryptjs"; 
 
-// ─────────────────────────────────────────────────────────────
+
 // RESTAURANT MANAGEMENT
-// ─────────────────────────────────────────────────────────────
-
 export const getPendingRestaurants = async ({ page, limit }) => {
   const pageNum = parseInt(page) || PAGINATION.DEFAULT_PAGE;
   const limitNum = Math.min(parseInt(limit) || PAGINATION.DEFAULT_LIMIT, PAGINATION.MAX_LIMIT);
@@ -37,7 +19,7 @@ export const getPendingRestaurants = async ({ page, limit }) => {
       where,
       skip,
       take: limitNum,
-      orderBy: { createdAt: "asc" }, // Oldest pending first (FIFO review)
+      orderBy: { createdAt: "asc" }, 
       include: {
         owner: {
           select: { id: true, name: true, email: true, phone: true },
@@ -62,6 +44,7 @@ export const getPendingRestaurants = async ({ page, limit }) => {
 export const approveOrRejectRestaurant = async (restaurantId, { action, reason }) => {
   const restaurant = await prisma.restaurant.findUnique({
     where: { id: restaurantId },
+    include: { owner: true } 
   });
 
   if (!restaurant) throw new AppError("Restaurant not found.", 404);
@@ -70,7 +53,10 @@ export const approveOrRejectRestaurant = async (restaurantId, { action, reason }
     throw new AppError("Restaurant is already approved.", 400);
   }
 
-  const updated = await prisma.restaurant.update({
+ 
+  const transactionOperations = [];
+
+  const updateRestaurantOp = prisma.restaurant.update({
     where: { id: restaurantId },
     data: { isApproved: action === "approve" },
     select: {
@@ -81,8 +67,20 @@ export const approveOrRejectRestaurant = async (restaurantId, { action, reason }
     },
   });
 
-  // Phase 3: trigger notification to owner here via RabbitMQ queue
-  // queueService.publish("restaurant.approval", { restaurantId, action, reason, ownerEmail })
+  transactionOperations.push(updateRestaurantOp);
+
+ 
+  if (action === "approve" && restaurant.owner.role === "CUSTOMER") {
+    const updateUserRoleOp = prisma.user.update({
+      where: { id: restaurant.ownerId },
+      data: { role: "RESTAURANT_OWNER" }
+    });
+    transactionOperations.push(updateUserRoleOp);
+  }
+
+  const [updated] = await prisma.$transaction(transactionOperations);
+
+ 
 
   return { restaurant: updated, action, reason };
 };
@@ -122,9 +120,6 @@ export const getAllRestaurants = async ({ page, limit, isApproved }) => {
   };
 };
 
-// ─────────────────────────────────────────────────────────────
-// USER MANAGEMENT
-// ─────────────────────────────────────────────────────────────
 
 export const getAllUsers = async ({ role, isActive, search, page, limit }) => {
   const pageNum = parseInt(page) || PAGINATION.DEFAULT_PAGE;
@@ -139,7 +134,6 @@ export const getAllUsers = async ({ role, isActive, search, page, limit }) => {
     where.isActive = isActive === "true";
   }
 
-  // Case-insensitive search across name and email
   if (search) {
     where.OR = [
       { name: { contains: search } },
@@ -216,7 +210,7 @@ export const toggleUserStatus = async (adminId, targetUserId) => {
 
   if (!user) throw new AppError("User not found.", 404);
 
-  // Prevent deactivating other admins
+ 
   if (user.role === "ADMIN") {
     throw new AppError("Admin accounts cannot be deactivated this way.", 403);
   }
@@ -225,7 +219,6 @@ export const toggleUserStatus = async (adminId, targetUserId) => {
     where: { id: targetUserId },
     data: {
       isActive: !user.isActive,
-      // Revoke session when deactivating
       ...(!user.isActive === false && { refreshToken: null }),
     },
     select: { id: true, name: true, email: true, isActive: true },
@@ -233,10 +226,6 @@ export const toggleUserStatus = async (adminId, targetUserId) => {
 
   return updated;
 };
-
-// ─────────────────────────────────────────────────────────────
-// ORDER MANAGEMENT
-// ─────────────────────────────────────────────────────────────
 
 export const getAllOrders = async ({ status, restaurantId, from, to, page, limit }) => {
   const pageNum = parseInt(page) || PAGINATION.DEFAULT_PAGE;
@@ -248,12 +237,10 @@ export const getAllOrders = async ({ status, restaurantId, from, to, page, limit
   if (status) where.status = status;
   if (restaurantId) where.restaurantId = restaurantId;
 
-  // Date range filter
   if (from || to) {
     where.createdAt = {};
     if (from) where.createdAt.gte = new Date(from);
     if (to) {
-      // Set end of day for "to" date
       const toDate = new Date(to);
       toDate.setHours(23, 59, 59, 999);
       where.createdAt.lte = toDate;
@@ -287,12 +274,8 @@ export const getAllOrders = async ({ status, restaurantId, from, to, page, limit
   };
 };
 
-// ─────────────────────────────────────────────────────────────
-// PLATFORM STATS
-// ─────────────────────────────────────────────────────────────
-
 export const getPlatformStats = async () => {
-  // Run all queries in parallel — much faster than sequential awaits
+  
   const [
     totalUsers,
     activeUsers,
@@ -397,4 +380,147 @@ export const getPlatformStats = async () => {
     recentOrders,
     topRestaurants,
   };
+};
+
+// ─────────────────────────────────────────────────────────────
+// ANALYTICS DASHBOARD
+// ─────────────────────────────────────────────────────────────
+
+export const getAnalytics = async ({ range }) => {
+  // Determine date range (7d or 30d, default to 7d)
+  const days = range === "30d" ? 30 : 7;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+  startDate.setHours(0, 0, 0, 0);
+
+  // 1. Fetch group counts by routingKey (efficient)
+  const groupedCounts = await prisma.analyticsEvent.groupBy({
+    by: ['routingKey'],
+    where: {
+      createdAt: { gte: startDate },
+    },
+    _count: {
+      _all: true
+    }
+  });
+
+  // 2. Separate Funnel Metrics
+  const metrics = {
+    totalOrdersPlaced: 0,
+    paymentsCompleted: 0,
+    ordersDelivered: 0,
+  };
+
+  groupedCounts.forEach((group) => {
+    if (group.routingKey === "order.status.placed") metrics.totalOrdersPlaced = group._count._all;
+    if (group.routingKey === "payment.status.paid") metrics.paymentsCompleted = group._count._all;
+    if (group.routingKey === "order.status.delivered") metrics.ordersDelivered = group._count._all;
+  });
+
+  // Calculate percentages
+  const paymentConversion = metrics.totalOrdersPlaced > 0 
+    ? Math.round((metrics.paymentsCompleted / metrics.totalOrdersPlaced) * 100) 
+    : 0;
+  const deliveryCompletion = metrics.totalOrdersPlaced > 0
+    ? Math.round((metrics.ordersDelivered / metrics.totalOrdersPlaced) * 100)
+    : 0;
+
+  metrics.paymentConversionPercentage = paymentConversion;
+  metrics.deliveryCompletionPercentage = deliveryCompletion;
+
+  // 3. Time-Series Trends
+  // Prisma doesn't natively support easy DATE() grouping across all SQL dialects.
+  // The most robust Prisma way without raw SQL is to fetch just the routingKey and createdAt fields,
+  // which is much smaller than fetching the entire payload.
+  const timelineData = await prisma.analyticsEvent.findMany({
+    where: { createdAt: { gte: startDate } },
+    select: { routingKey: true, createdAt: true },
+    orderBy: { createdAt: "asc" }
+  });
+
+  const trendsMap = {};
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().split("T")[0];
+    trendsMap[dateStr] = {
+      date: dateStr,
+      placed: 0,
+      paid: 0,
+      delivered: 0,
+    };
+  }
+
+  timelineData.forEach((event) => {
+    const dateStr = event.createdAt.toISOString().split("T")[0];
+    if (trendsMap[dateStr]) {
+      if (event.routingKey === "order.status.placed") trendsMap[dateStr].placed++;
+      if (event.routingKey === "payment.status.paid") trendsMap[dateStr].paid++;
+      if (event.routingKey === "order.status.delivered") trendsMap[dateStr].delivered++;
+    }
+  });
+
+  const trends = Object.values(trendsMap);
+
+  // 4. 50 Most Recent Events (Audit Log) - fetch full payload only for these 50
+  const recentEvents = await prisma.analyticsEvent.findMany({
+    where: { createdAt: { gte: startDate } },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return {
+    metrics,
+    trends,
+    recentEvents,
+  };
+};
+
+
+export const createUser = async ({ name, email, password, phone, role, createdBy }) => {
+
+  const existing = await prisma.user.findUnique({
+    where:  { email },
+    select: { id: true },
+  });
+
+  if (existing) {
+    throw new AppError("An account with this email already exists.", 409);
+  }
+
+
+  const saltRounds  = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 10;
+  const passwordHash = await bcrypt.hash(password, saltRounds);
+
+  const user = await prisma.user.create({
+    data: {
+      name,
+      email,
+      phone,
+      passwordHash,
+      role, 
+    },
+    select: {
+      id:        true,
+      name:      true,
+      email:     true,
+      phone:     true,
+      role:      true,
+      createdAt: true,
+    },
+  });
+
+  if (role === "DELIVERY_PARTNER") {
+    await prisma.deliveryAgent.create({
+      data: {
+        userId:             user.id,
+        availabilityStatus: "OFFLINE",
+        vehicleType:        "MOTORCYCLE",
+      },
+    });
+  }
+
+  console.log(`[Admin] User created by ${createdBy}: ${email} (${role})`);
+
+  return { user };
 };

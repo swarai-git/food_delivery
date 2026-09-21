@@ -1,11 +1,3 @@
-// ============================================================
-// src/config/constants.js — App-wide constants
-// ============================================================
-// WHY: Magic numbers and strings in code are a maintenance
-// nightmare. Centralizing them means one place to update,
-// and every module that imports them stays in sync.
-// ============================================================
-
 export const HTTP_STATUS = {
   OK: 200,
   CREATED: 201,
@@ -48,7 +40,7 @@ export const PAYMENT_STATUS = {
 // Tax rate applied at order creation (5% GST example)
 export const TAX_RATE = 0.05;
 
-// Pagination defaults
+
 export const PAGINATION = {
   DEFAULT_PAGE: 1,
   DEFAULT_LIMIT: 10,

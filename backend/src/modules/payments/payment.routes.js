@@ -1,44 +1,45 @@
-// src/modules/payments/payment.routes.js
-import { Router } from "express";
-import * as paymentController from "./payment.controller.js";
+
+import { Router }      from "express";
+import { body, param } from "express-validator";
 import { authenticate } from "../../middleware/auth.js";
-import { body } from "express-validator";
-import validate from "../../middleware/validate.js";
+import validate         from "../../middleware/validate.js";
+import * as paymentController from "./payment.controller.js";
 
 const router = Router();
 
-// Webhook — NO auth (Razorpay calls this directly)
-// Must be before router.use(authenticate)
-router.post("/webhook", paymentController.handleWebhook);
-
-// All other payment routes require authentication
 router.use(authenticate);
 
 router.post(
-  "/create-order",
-  [body("orderId").notEmpty().withMessage("Order ID is required.")],
-  validate,
-  paymentController.createPaymentOrder
-);
-
-router.post(
-  "/verify",
+  "/mock-verify",
   [
-    body("orderId").notEmpty().withMessage("Order ID is required."),
-    body("gatewayOrderId").notEmpty().withMessage("Gateway order ID is required."),
-    body("gatewayPaymentId").notEmpty().withMessage("Gateway payment ID is required."),
+    body("orderId")
+      .notEmpty().withMessage("Order ID is required.")
+      .isUUID().withMessage("Invalid order ID format."),
+
+    body("mockPaymentId")
+      .notEmpty().withMessage("Mock payment ID is required.")
+      .matches(/^pay_mock_/).withMessage("Invalid mock payment ID format."),
+
+    body("mockOrderId")
+      .notEmpty().withMessage("Mock order ID is required.")
+      .matches(/^order_mock_/).withMessage("Invalid mock order ID format."),
   ],
   validate,
-  paymentController.verifyPayment
+  paymentController.mockVerify
 );
 
-router.post(
-  "/refund",
-  [body("orderId").notEmpty().withMessage("Order ID is required.")],
+
+router.get("/history", paymentController.getHistory);
+
+
+router.get(
+  "/order/:orderId",
+  [
+    param("orderId")
+      .isUUID().withMessage("Invalid order ID format."),
+  ],
   validate,
-  paymentController.initiateRefund
+  paymentController.getByOrderId
 );
-
-router.get("/status/:orderId", paymentController.getPaymentStatus);
 
 export default router;

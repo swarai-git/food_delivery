@@ -5,13 +5,14 @@ import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "../../components/layout/AuthLayout";
 import Input from "../../components/common/Input";
 import Button from "../../components/common/Button";
-import { useLogin } from "../../hooks/useAuth";
+import { useLogin, useResendVerification } from "../../hooks/useAuth";
 
 const LoginPage = () => {
   const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const { mutate: login, isPending } = useLogin();
+  const { mutate: login, isPending, error } = useLogin();
+  const { mutate: resendVerification, isPending: isResending } = useResendVerification();
 
   const validate = () => {
     const e = {};
@@ -69,6 +70,23 @@ const LoginPage = () => {
           Sign In
         </Button>
       </form>
+
+      {/* Unverified Email State */}
+      {error?.response?.data?.message === "EMAIL_NOT_VERIFIED" && (
+        <div className="mt-4 p-4 bg-orange-50 rounded-xl border border-orange-100 text-center">
+          <p className="text-sm text-orange-800 mb-3 font-medium">
+            Your email address is not verified yet.
+          </p>
+          <button
+            type="button"
+            onClick={() => resendVerification(form.email)}
+            disabled={isResending}
+            className="text-sm font-semibold bg-white border border-orange-200 text-orange-600 px-4 py-2 rounded-lg hover:bg-orange-50 disabled:opacity-50 transition-colors"
+          >
+            {isResending ? "Sending..." : "Resend Verification Email"}
+          </button>
+        </div>
+      )}
 
       {/* Quick test login buttons */}
       <div className="mt-5 p-3 bg-gray-50 rounded-xl">

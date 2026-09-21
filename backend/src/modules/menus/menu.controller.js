@@ -1,6 +1,3 @@
-// ============================================================
-// src/modules/menus/menu.controller.js
-// ============================================================
 
 import * as menuService from "./menu.service.js";
 import { sendSuccess } from "../../utils/apiResponse.js";
@@ -11,7 +8,8 @@ export const addMenuItem = asyncHandler(async (req, res) => {
   const item = await menuService.addMenuItem(
     req.params.restaurantId,
     req.user.id,
-    req.body
+    req.body,
+    req.file
   );
   sendSuccess(res, HTTP_STATUS.CREATED, "Menu item added.", { item });
 });
@@ -26,7 +24,8 @@ export const updateMenuItem = asyncHandler(async (req, res) => {
     req.params.menuItemId,
     req.params.restaurantId,
     req.user.id,
-    req.body
+    req.body,
+    req.file
   );
   sendSuccess(res, HTTP_STATUS.OK, "Menu item updated.", { item });
 });

@@ -1,20 +1,24 @@
 // src/components/layout/Navbar.jsx
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingCart, User, ChevronDown, LogOut, Package, MapPin, Settings, LayoutDashboard } from "lucide-react";
-import useAuthStore from "../../store/authStore";
-import useCartStore from "../../store/cartStore";
+import { ShoppingCart, User, ChevronDown, LogOut, Package, MapPin, Settings, LayoutDashboard, Store } from "lucide-react";
+import useAuthStore  from "../../store/authStore";
+import useCartStore  from "../../store/cartStore";
+import useCityStore  from "../../store/cityStore";
 import { useLogout } from "../../hooks/useAuth";
+import NotificationBell from "../common/NotificationBell";
 
 const Navbar = () => {
   const { isAuthenticated, user } = useAuthStore();
-  const { itemCount } = useCartStore();
-  const { mutate: logout } = useLogout();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = useNavigate();
+  const { itemCount }             = useCartStore();
+  const { selectedCity }          = useCityStore();  // ← ADD
+  const { mutate: logout }        = useLogout();
+  const [menuOpen, setMenuOpen]   = useState(false);
+  const navigate                  = useNavigate();
 
   const isAdmin = user?.role === "ADMIN";
   const isOwner = user?.role === "RESTAURANT_OWNER";
+  const isDeliveryPartner = user?.role === "DELIVERY_PARTNER";
 
   return (
     <header className="bg-white shadow-nav sticky top-0 z-50">
@@ -30,10 +34,10 @@ const Navbar = () => {
           </span>
         </Link>
 
-        {/* Location pill — desktop */}
+        {/* Location pill */}
         <button className="hidden md:flex items-center gap-1.5 text-sm text-gray-600 hover:text-primary-500 transition-colors border border-gray-200 rounded-full px-3 py-1.5">
           <MapPin size={14} className="text-primary-500" />
-          <span className="font-medium">Mumbai</span>
+          <span className="font-medium">{selectedCity}</span>
           <ChevronDown size={14} />
         </button>
 
@@ -41,7 +45,7 @@ const Navbar = () => {
         <div className="flex items-center gap-2 ml-auto">
 
           {/* Cart */}
-          {isAuthenticated && !isAdmin && !isOwner && (
+          {isAuthenticated && !isAdmin && !isOwner && !isDeliveryPartner && (
             <Link
               to="/cart"
               className="relative p-2 text-gray-600 hover:text-primary-500 hover:bg-primary-50 rounded-xl transition-all"
@@ -55,6 +59,11 @@ const Navbar = () => {
             </Link>
           )}
 
+          {/* Notifications */}
+          {isAuthenticated && (
+            <NotificationBell />
+          )}
+
           {/* Auth */}
           {!isAuthenticated ? (
             <div className="flex items-center gap-2">
@@ -64,10 +73,7 @@ const Navbar = () => {
               >
                 Login
               </Link>
-              <Link
-                to="/register"
-                className="btn-primary text-sm py-2 px-4"
-              >
+              <Link to="/register" className="btn-primary text-sm py-2 px-4">
                 Sign Up
               </Link>
             </div>
@@ -104,12 +110,56 @@ const Navbar = () => {
                     {isOwner && (
                       <MenuItem icon={LayoutDashboard} label="Owner Dashboard" to="/owner/dashboard" onClick={() => setMenuOpen(false)} />
                     )}
-                    {!isAdmin && (
+                    {isDeliveryPartner && (
+                     <MenuItem
+                       icon={LayoutDashboard}
+                        label="Delivery Dashboard"
+                         to="/agent/dashboard"
+                         onClick={() => setMenuOpen(false)}
+                       />
+                      )}
+
+
+                    {!isAdmin && !isDeliveryPartner && (
                       <>
-                        <MenuItem icon={Package} label="My Orders" to="/orders" onClick={() => setMenuOpen(false)} />
-                        <MenuItem icon={User} label="Profile" to="/profile" onClick={() => setMenuOpen(false)} />
+                       <MenuItem
+                         icon={Package}
+                        label="My Orders"
+                        to="/orders"
+                        onClick={() => setMenuOpen(false)}
+                      />
+
+                      <MenuItem
+                          icon={User}
+                         label="Profile"
+                         to="/profile"
+                         onClick={() => setMenuOpen(false)}
+                       />
+
+                       {user?.role === "CUSTOMER" && (
+                         <MenuItem
+                           icon={Store}
+                           label="Become an Owner"
+                           to="/apply-owner"
+                           onClick={() => setMenuOpen(false)}
+                         />
+                       )}
                       </>
                     )}
+
+                    {isDeliveryPartner && (
+                      <>
+                      <MenuItem
+                        icon={User}
+                        label="Profile"
+                        to="/profile"
+                        onClick={() => setMenuOpen(false)}
+                      />
+                  </>
+                )}
+
+
+
 
                     <div className="border-t border-gray-100 mt-1 pt-1">
                       <button

@@ -41,6 +41,8 @@ export const useAdminUsers = (params) =>
   useQuery({
     queryKey: ["adminUsers", params],
     queryFn: () => adminApi.getAllUsers(params).then((r) => r.data.data),
+     staleTime: 30 * 1000,
+    keepPreviousData: true,
   });
 
 export const useToggleUserStatus = () => {
@@ -60,4 +62,11 @@ export const useAdminOrders = (params) =>
   useQuery({
     queryKey: ["adminOrders", params],
     queryFn: () => adminApi.getAllOrders(params).then((r) => r.data.data),
+  });
+
+export const useAdminAnalytics = (range) =>
+  useQuery({
+    queryKey: ["adminAnalytics", range],
+    queryFn: () => adminApi.getAnalytics(range).then((r) => r.data.data),
+    staleTime: 60 * 1000,
   });

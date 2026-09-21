@@ -1,30 +1,13 @@
-// ============================================================
-// src/api/axiosInstance.js
-// ============================================================
-// WHY: Every API call needs the Authorization header.
-// Instead of adding it manually to 100+ calls, this axios
-// instance injects it automatically via a request interceptor.
-//
-// TOKEN REFRESH FLOW:
-// 1. Request fires with access token in header
-// 2. If 401 returned → access token expired
-// 3. POST /auth/refresh (refresh token sent via cookie automatically)
-// 4. New access token received → stored in auth store
-// 5. Original failed request retried with new token
-// 6. If refresh also fails → user sent to login
-// ============================================================
 
 import axios from "axios";
 import useAuthStore from "../store/authStore";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1",
-  withCredentials: true, // Send cookies (refresh token) with every request
+  baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
 
-// ─── Request Interceptor ─────────────────────────────────────
-// Attach access token to every outgoing request
 api.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().accessToken;
@@ -36,10 +19,8 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ─── Response Interceptor ────────────────────────────────────
-// Handle 401 → try token refresh → retry original request
 let isRefreshing = false;
-let failedQueue = [];
+let failedQueue  = [];
 
 const processQueue = (error, token = null) => {
   failedQueue.forEach((prom) => {
@@ -49,19 +30,28 @@ const processQueue = (error, token = null) => {
   failedQueue = [];
 };
 
+const softLogout = () => {
+  useAuthStore.getState().logout();
+
+};
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
-    // Only handle 401 and don't retry refresh endpoint itself
+    // Skip refresh for these endpoints to avoid infinite loops
+    const skipRefresh =
+      originalRequest.url.includes("/auth/refresh") ||
+      originalRequest.url.includes("/auth/me")  ||
+      originalRequest.url.includes("/auth/login");
+
     if (
       error.response?.status === 401 &&
       !originalRequest._retry &&
-      !originalRequest.url.includes("/auth/refresh")
+      !skipRefresh
     ) {
       if (isRefreshing) {
-        // Queue additional requests while refresh is in progress
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
@@ -85,8 +75,9 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        useAuthStore.getState().logout();
-        window.location.href = "/login";
+
+        softLogout();
+
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

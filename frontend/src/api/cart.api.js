@@ -1,6 +1,3 @@
-// ============================================================
-// src/api/cart.api.js
-// ============================================================
 import api from "./axiosInstance";
 
 export const cartApi = {
@@ -9,3 +6,5 @@ export const cartApi = {
   updateItem: (menuItemId, quantity) => api.patch("/cart/items", { menuItemId, quantity }),
   clearCart: () => api.delete("/cart"),
 };
+
+

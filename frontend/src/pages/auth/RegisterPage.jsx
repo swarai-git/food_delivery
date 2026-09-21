@@ -13,7 +13,7 @@ const RegisterPage = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const { mutate: register, isPending } = useRegister();
+  const { mutate: register, isPending, isSuccess } = useRegister();
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
@@ -35,6 +35,22 @@ const RegisterPage = () => {
     e.preventDefault();
     if (validate()) register(form);
   };
+
+  if (isSuccess) {
+    return (
+      <AuthLayout title="Check Your Email">
+        <div className="text-center">
+          <Mail className="mx-auto h-12 w-12 text-primary-500 mb-4" />
+          <p className="text-gray-600 mb-6">
+            We've sent a verification link to <span className="font-semibold text-gray-900">{form.email}</span>. Please click the link to activate your account.
+          </p>
+          <Link to="/login" className="text-primary-600 font-medium hover:underline">
+            Go to Login
+          </Link>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -71,24 +87,7 @@ const RegisterPage = () => {
           {errors.password && <p className="mt-1 text-xs text-red-500">{errors.password}</p>}
         </div>
 
-        {/* Role */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">I am a</label>
-          <div className="grid grid-cols-2 gap-2">
-            {["CUSTOMER", "RESTAURANT_OWNER"].map((r) => (
-              <button key={r} type="button"
-                onClick={() => setForm({ ...form, role: r })}
-                className={`py-2.5 px-4 rounded-xl border-2 text-sm font-medium transition-all ${
-                  form.role === r
-                    ? "border-primary-500 bg-primary-50 text-primary-600"
-                    : "border-gray-200 text-gray-600 hover:border-gray-300"
-                }`}
-              >
-                {r === "CUSTOMER" ? "🧑 Customer" : "🍽 Restaurant Owner"}
-              </button>
-            ))}
-          </div>
-        </div>
+
 
         <Button type="submit" fullWidth loading={isPending} size="lg">
           Create Account

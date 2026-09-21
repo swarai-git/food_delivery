@@ -1,6 +1,4 @@
-// ============================================================
-// src/api/admin.api.js
-// ============================================================
+
 import api from "./axiosInstance";
 
 export const adminApi = {
@@ -13,4 +11,5 @@ export const adminApi = {
   getUserById: (id) => api.get(`/admin/users/${id}`),
   toggleUserStatus: (id) => api.patch(`/admin/users/${id}/toggle-status`),
   getAllOrders: (params) => api.get("/admin/orders", { params }),
+  getAnalytics: (range = "7d") => api.get("/admin/analytics", { params: { range } }),
 };

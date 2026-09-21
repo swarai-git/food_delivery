@@ -1,32 +1,25 @@
-// src/components/common/Skeleton.jsx
-// ============================================================
-// Skeleton loaders improve perceived performance — the user
-// sees the shape of content before data arrives, instead of
-// a blank screen or spinner. Much better UX.
-// ============================================================
 
-// Base pulse block
 const SkeletonBlock = ({ className = "" }) => (
   <div className={`animate-pulse bg-gray-200 rounded-lg ${className}`} />
 );
 
-// ── Restaurant card skeleton ──────────────────────────────────
+
 export const RestaurantCardSkeleton = () => (
   <div className="card overflow-hidden">
-    {/* Image */}
+
     <SkeletonBlock className="h-44 w-full rounded-none" />
     <div className="p-4 space-y-3">
-      {/* Title + rating */}
+
       <div className="flex justify-between items-center">
         <SkeletonBlock className="h-5 w-2/3" />
         <SkeletonBlock className="h-6 w-10 rounded-lg" />
       </div>
-      {/* Cuisine tags */}
+
       <div className="flex gap-2">
         <SkeletonBlock className="h-4 w-16 rounded-full" />
         <SkeletonBlock className="h-4 w-20 rounded-full" />
       </div>
-      {/* Stats row */}
+
       <div className="flex gap-3 pt-2 border-t border-gray-100">
         <SkeletonBlock className="h-3 w-14" />
         <SkeletonBlock className="h-3 w-20" />
@@ -34,9 +27,10 @@ export const RestaurantCardSkeleton = () => (
       </div>
     </div>
   </div>
+
 );
 
-// ── Restaurant grid skeleton (multiple cards) ─────────────────
+
 export const RestaurantGridSkeleton = ({ count = 8 }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
     {Array.from({ length: count }).map((_, i) => (
@@ -45,7 +39,6 @@ export const RestaurantGridSkeleton = ({ count = 8 }) => (
   </div>
 );
 
-// ── Menu item skeleton ────────────────────────────────────────
 export const MenuItemSkeleton = () => (
   <div className="flex gap-4 py-5 border-b border-gray-100 last:border-0">
     <div className="flex-1 space-y-2">
@@ -63,7 +56,7 @@ export const MenuItemSkeleton = () => (
   </div>
 );
 
-// ── Menu category skeleton ────────────────────────────────────
+
 export const MenuCategorySkeleton = ({ itemCount = 3 }) => (
   <div className="mb-2">
     <div className="py-3 border-b-2 border-gray-200">
@@ -77,7 +70,6 @@ export const MenuCategorySkeleton = ({ itemCount = 3 }) => (
   </div>
 );
 
-// ── Order card skeleton ───────────────────────────────────────
 export const OrderCardSkeleton = () => (
   <div className="bg-white rounded-2xl shadow-card p-4">
     <div className="flex items-start gap-4">
@@ -97,7 +89,7 @@ export const OrderCardSkeleton = () => (
   </div>
 );
 
-// ── Profile skeleton ──────────────────────────────────────────
+
 export const ProfileSkeleton = () => (
   <div className="bg-white rounded-2xl shadow-card p-6 space-y-4">
     <div className="flex items-center gap-4">
@@ -116,7 +108,6 @@ export const ProfileSkeleton = () => (
   </div>
 );
 
-// ── Stat card skeleton ────────────────────────────────────────
 export const StatCardSkeleton = () => (
   <div className="bg-gray-50 rounded-2xl p-5 space-y-3">
     <SkeletonBlock className="w-10 h-10 rounded-xl" />

@@ -1,5 +1,3 @@
-// src/components/common/ItemCounter.jsx
-// The +/- quantity control used on menu items and cart items
 
 import { Minus, Plus } from "lucide-react";
 

@@ -1,10 +1,4 @@
-// ============================================================
-// Prisma Schema — Smart Food Delivery Platform (Phase 1)
-// Database: MariaDB  |  ORM: Prisma
-// ============================================================
-// WHY MARIADB: Production-compatible with MySQL, great for
-// relational integrity (FKs, transactions), easy Prisma support.
-// ============================================================
+
 
 generator client {
   provider = "prisma-client-js"
@@ -15,9 +9,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ─────────────────────────────────────────────────────────────
-// ENUMS
-// ─────────────────────────────────────────────────────────────
 
 enum UserRole {
   CUSTOMER
@@ -26,16 +17,41 @@ enum UserRole {
   ADMIN
 }
 
-enum OrderStatus {
+
+  enum OrderStatus {
+ 
   PENDING
+
   CONFIRMED
+
   PREPARING
+
   READY_FOR_PICKUP
+
+  
+  AGENT_ASSIGNED
+
+
+  AGENT_ACCEPTED
+
+
+  PICKED_UP
+
   OUT_FOR_DELIVERY
+
+ 
+  ARRIVED_AT_CUSTOMER
+
+
   DELIVERED
+
+
   CANCELLED
+
+ 
   REJECTED
 }
+
 
 enum PaymentStatus {
   PENDING
@@ -49,13 +65,8 @@ enum PaymentMethod {
   ONLINE
 }
 
-// ─────────────────────────────────────────────────────────────
-// USER MODULE
-// WHY: Single users table with role enum handles multi-role
-// system cleanly without separate tables that create JOIN hell.
-// refreshToken stored here for stateless JWT refresh flow.
-// ─────────────────────────────────────────────────────────────
 
+// USER MODULE
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -64,8 +75,11 @@ model User {
   phone        String?  @unique
   role         UserRole @default(CUSTOMER)
 
-  // JWT refresh token — hashed, stored for rotation
   refreshToken String?  @map("refresh_token") @db.Text
+
+  isEmailVerified     Boolean   @default(false) @map("is_email_verified")
+  verificationToken   String?   @map("verification_token") @db.Text
+  verificationExpires DateTime? @map("verification_expires")
 
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
@@ -77,16 +91,13 @@ model User {
   cartItems         Cart?
   ownedRestaurants  Restaurant[]
   reviews           Review[]
+  deliveryAgent     DeliveryAgent?
+  notifications     Notification[]
 
   @@map("users")
 }
 
-// ─────────────────────────────────────────────────────────────
 // ADDRESS MODULE
-// WHY: Separate table supports multiple saved addresses per
-// user (home, work, etc.) — common in delivery apps.
-// ─────────────────────────────────────────────────────────────
-
 model Address {
   id         String  @id @default(uuid())
   userId     String  @map("user_id")
@@ -100,6 +111,7 @@ model Address {
   longitude  Float?
   isDefault  Boolean @default(false) @map("is_default")
 
+
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -109,12 +121,8 @@ model Address {
   @@map("addresses")
 }
 
-// ─────────────────────────────────────────────────────────────
-// RESTAURANT MODULE
-// WHY: ownerId links to User (RESTAURANT_OWNER role).
-// isOpen and isApproved give admin control + owner scheduling.
-// ─────────────────────────────────────────────────────────────
 
+// RESTAURANT MODULE
 model Restaurant {
   id          String  @id @default(uuid())
   ownerId     String  @map("owner_id")
@@ -122,6 +130,7 @@ model Restaurant {
   description String? @db.Text
   cuisineType String  @map("cuisine_type") // e.g. "Indian,Chinese"
   imageUrl    String? @map("image_url")
+  imagePublicId String? @map("image_public_id")
 
   // Location
   address     String
@@ -154,13 +163,8 @@ model Restaurant {
   @@map("restaurants")
 }
 
-// ─────────────────────────────────────────────────────────────
-// MENU ITEM MODULE
-// WHY: category field enables frontend grouping (Starters,
-// Mains, Desserts). isAvailable lets owner toggle items
-// without deleting them — preserves order history integrity.
-// ─────────────────────────────────────────────────────────────
 
+// MENU ITEM MODULE
 model MenuItem {
   id           String  @id @default(uuid())
   restaurantId String  @map("restaurant_id")
@@ -168,11 +172,12 @@ model MenuItem {
   description  String? @db.Text
   price        Float
   imageUrl     String? @map("image_url")
-  category     String  // e.g. "Starters", "Main Course", "Beverages"
+  imagePublicId String? @map("image_public_id")
+  category     String  
   isVeg        Boolean @default(false) @map("is_veg")
   isAvailable  Boolean @default(true) @map("is_available")
+  stock        Int     @default(100) @map("stock")
 
-  // Soft sort within category
   sortOrder    Int     @default(0) @map("sort_order")
 
   createdAt    DateTime @default(now()) @map("created_at")
@@ -187,13 +192,8 @@ model MenuItem {
   @@map("menu_items")
 }
 
-// ─────────────────────────────────────────────────────────────
-// CART MODULE
-// WHY: One cart per user (1:1). CartItems are the line items.
-// restaurantId on Cart enforces single-restaurant cart (like
-// Zomato — prevents multi-restaurant ordering issues).
-// ─────────────────────────────────────────────────────────────
 
+// CART MODULE
 model Cart {
   id           String @id @default(uuid())
   userId       String @unique @map("user_id")
@@ -226,20 +226,17 @@ model CartItem {
   @@map("cart_items")
 }
 
-// ─────────────────────────────────────────────────────────────
-// ORDER MODULE
-// WHY: Order snapshots total amounts (including fee/tax) at
-// order time — amounts must not change if menu prices update.
-// deliveryAddress snapshot prevents issues if user deletes address.
-// ─────────────────────────────────────────────────────────────
 
+// ORDER MODULE
 model Order {
   id             String        @id @default(uuid())
   userId         String        @map("user_id")
   restaurantId   String        @map("restaurant_id")
   addressId      String?       @map("address_id")
 
-  // Snapshot delivery address (denormalized for immutability)
+  deliveryAgentId String?       @map("delivery_agent_id")
+
+
   deliveryAddress String       @map("delivery_address") @db.Text
 
   status         OrderStatus   @default(PENDING)
@@ -252,10 +249,8 @@ model Order {
   taxAmount      Float         @map("tax_amount")
   totalAmount    Float         @map("total_amount")
 
-  // Optional notes from customer
   specialInstructions String?  @map("special_instructions") @db.Text
 
-  // Timestamps for lifecycle tracking
   confirmedAt    DateTime?     @map("confirmed_at")
   deliveredAt    DateTime?     @map("delivered_at")
   cancelledAt    DateTime?     @map("cancelled_at")
@@ -266,9 +261,15 @@ model Order {
   user        User        @relation(fields: [userId], references: [id])
   restaurant  Restaurant  @relation(fields: [restaurantId], references: [id])
   address     Address?    @relation(fields: [addressId], references: [id])
+  deliveryAgent DeliveryAgent? @relation(fields: [deliveryAgentId], references: [id])
+
   orderItems  OrderItem[]
   payment     Payment?
   review      Review?
+  invoice     Invoice?
+
+  deliveryLocations DeliveryLocation[]
+
 
   @@index([userId])
   @@index([restaurantId])
@@ -294,13 +295,7 @@ model OrderItem {
   @@map("order_items")
 }
 
-// ─────────────────────────────────────────────────────────────
 // PAYMENT MODULE
-// WHY: Separate table keeps financial records cleanly isolated.
-// idempotencyKey prevents duplicate charges on retry.
-// Phase 1 uses COD; Phase 3 adds Razorpay/Stripe fields.
-// ─────────────────────────────────────────────────────────────
-
 model Payment {
   id                String        @id @default(uuid())
   orderId           String        @unique @map("order_id")
@@ -324,15 +319,26 @@ model Payment {
 
   order Order @relation(fields: [orderId], references: [id])
 
+
   @@map("payments")
 }
 
-// ─────────────────────────────────────────────────────────────
-// REVIEW MODULE
-// WHY: One review per user per order (enforced by @@unique).
-// This prevents fake reviews and ties review to actual order.
-// ─────────────────────────────────────────────────────────────
+// INVOICE MODULE
+model Invoice {
+  id          String   @id @default(uuid())
+  orderId     String   @unique @map("order_id") // Business idempotency (1 invoice per order)
+  pdfUrl      String?  @map("pdf_url") // Cloudinary URL
+  publicId    String?  @map("public_id")
+  status      String   @default("GENERATED")
+  generatedAt DateTime @default(now()) @map("generated_at")
 
+  order       Order    @relation(fields: [orderId], references: [id])
+  
+  @@map("invoices")
+}
+
+
+// REVIEW MODULE
 model Review {
   id           String @id @default(uuid())
   userId       String @map("user_id")
@@ -351,4 +357,114 @@ model Review {
   @@map("reviews")
 }
 
+// DELIVERY AGENT
+enum AgentAvailabilityStatus {
+  AVAILABLE
+  ON_DELIVERY
+  OFFLINE
+}
 
+enum VehicleType {
+  BICYCLE
+  MOTORCYCLE
+  CAR
+  SCOOTER
+}
+
+model DeliveryAgent {
+  id                 String                  @id @default(uuid())
+  userId             String                  @unique @map("user_id")
+  availabilityStatus AgentAvailabilityStatus @default(OFFLINE) @map("availability_status")
+  vehicleType        VehicleType             @default(MOTORCYCLE) @map("vehicle_type")
+  vehicleNumber      String?                 @map("vehicle_number")
+
+
+  currentLatitude    Float?                  @map("current_latitude")
+  currentLongitude   Float?                  @map("current_longitude")
+  lastLocationAt     DateTime?               @map("last_location_at")
+
+  isActive           Boolean                 @default(true) @map("is_active")
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+
+  user               User                   @relation(fields: [userId], references: [id])
+  orders             Order[]
+  deliveryLocations  DeliveryLocation[]
+
+  @@map("delivery_agents")
+}
+
+// ─────────────────────────────────────────────────────────────
+// DELIVERY LOCATION HISTORY
+// WHY SEPARATE TABLE: We store every location ping separately.
+// This gives us:
+// 1. Full delivery route history (can draw path on map)
+// 2. Audit trail for disputes
+// 3. Analytics (speed, time per delivery, etc.)
+//
+// WHY NOT JUST UPDATE ONE ROW:
+// A single "current location" row loses all history.
+// Separate rows per ping = full journey recorded.
+// ─────────────────────────────────────────────────────────────
+
+model DeliveryLocation {
+  id              String   @id @default(uuid())
+  orderId         String   @map("order_id")
+  deliveryAgentId String   @map("delivery_agent_id")
+  latitude        Float
+  longitude       Float
+
+  // Speed at this ping (km/h) — used for ETA calculation
+  speed           Float?   @default(0)
+
+  // Accuracy of GPS reading in meters
+  accuracy        Float?
+
+  // When this ping was recorded
+  timestamp       DateTime @default(now())
+
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  deliveryAgent   DeliveryAgent @relation(fields: [deliveryAgentId], references: [id])
+
+  @@index([orderId])
+  @@index([deliveryAgentId])
+  @@index([timestamp])
+  @@map("delivery_locations")
+}
+
+// ─────────────────────────────────────────────────────────────
+// NOTIFICATIONS MODULE
+// ─────────────────────────────────────────────────────────────
+
+model Notification {
+  id          String   @id @default(uuid())
+  eventId     String   @unique @map("event_id") // Prevents duplicate processing
+  userId      String   @map("user_id")
+  title       String
+  message     String   @db.Text
+  type        String   // e.g., "ORDER_CONFIRMED"
+  orderId     String?  @map("order_id")
+  isRead      Boolean  @default(false) @map("is_read")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@map("notifications")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ANALYTICS MODULE
+// ─────────────────────────────────────────────────────────────
+
+model AnalyticsEvent {
+  id         String   @id @default(uuid())
+  eventId    String   @unique @map("event_id") // Prevents duplicate processing
+  routingKey String   @map("routing_key")
+  payload    Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([routingKey])
+  @@index([createdAt])
+  @@map("analytics_events")
+}

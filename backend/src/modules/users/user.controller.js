@@ -1,6 +1,3 @@
-// ============================================================
-// src/modules/users/user.controller.js
-// ============================================================
 
 import * as userService from "./user.service.js";
 import { sendSuccess } from "../../utils/apiResponse.js";
@@ -8,7 +5,7 @@ import { HTTP_STATUS } from "../../config/constants.js";
 import { clearRefreshTokenCookie } from "../../utils/jwt.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 
-// ─── Profile ──────────────────────────────────────────────────
+
 
 // GET /api/v1/users/profile
 export const getProfile = asyncHandler(async (req, res) => {
@@ -23,7 +20,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   sendSuccess(res, HTTP_STATUS.OK, "Profile updated.", { user });
 });
 
-// ─── Password ─────────────────────────────────────────────────
+
 
 // PATCH /api/v1/users/change-password
 export const changePassword = asyncHandler(async (req, res) => {
@@ -40,8 +37,6 @@ export const changePassword = asyncHandler(async (req, res) => {
   );
 });
 
-// ─── Deactivate ───────────────────────────────────────────────
-
 // DELETE /api/v1/users/account
 export const deactivateAccount = asyncHandler(async (req, res) => {
   const { password } = req.body;
@@ -51,8 +46,6 @@ export const deactivateAccount = asyncHandler(async (req, res) => {
 
   sendSuccess(res, HTTP_STATUS.OK, "Account deactivated successfully.");
 });
-
-// ─── Addresses ────────────────────────────────────────────────
 
 // GET /api/v1/users/addresses
 export const getAddresses = asyncHandler(async (req, res) => {

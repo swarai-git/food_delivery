@@ -1,13 +1,3 @@
-// ============================================================
-// src/modules/auth/auth.controller.js — Auth HTTP handlers
-// ============================================================
-// WHY THIN CONTROLLERS: Controllers only handle HTTP concerns:
-// - Extract data from req
-// - Call the service
-// - Send response via res
-// All business logic lives in the service.
-// This makes the service testable and the controller replaceable.
-// ============================================================
 
 import * as authService from "./auth.service.js";
 import { sendSuccess } from "../../utils/apiResponse.js";
@@ -22,7 +12,7 @@ import asyncHandler from "../../utils/asyncHandler.js";
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password, phone, role } = req.body;
 
-  const { user, accessToken, refreshToken } = await authService.registerUser({
+  const { user, message } = await authService.registerUser({
     name,
     email,
     password,
@@ -30,12 +20,8 @@ export const register = asyncHandler(async (req, res) => {
     role,
   });
 
-  // Refresh token → HttpOnly cookie (JS can't read it)
-  setRefreshTokenCookie(res, refreshToken);
-
-  sendSuccess(res, HTTP_STATUS.CREATED, "Account created successfully.", {
+  sendSuccess(res, HTTP_STATUS.CREATED, message, {
     user,
-    accessToken, // Access token in response body (frontend stores in memory)
   });
 });
 
@@ -71,12 +57,30 @@ export const refreshToken = asyncHandler(async (req, res) => {
 
 // POST /api/v1/auth/logout
 export const logout = asyncHandler(async (req, res) => {
-  // req.user set by authenticate middleware
-  await authService.logoutUser(req.user.id);
+  const userId = req.user.id; // from auth middleware
 
+  await authService.logoutUser(userId);
   clearRefreshTokenCookie(res);
 
   sendSuccess(res, HTTP_STATUS.OK, "Logged out successfully.");
+});
+
+// POST /api/v1/auth/verify-email
+export const verifyEmail = asyncHandler(async (req, res) => {
+  const { token } = req.body;
+  
+  const { message } = await authService.verifyEmail(token);
+  
+  sendSuccess(res, HTTP_STATUS.OK, message);
+});
+
+// POST /api/v1/auth/resend-verification
+export const resendVerificationEmail = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  
+  const { message } = await authService.resendVerificationEmail(email);
+  
+  sendSuccess(res, HTTP_STATUS.OK, message);
 });
 
 // GET /api/v1/auth/me

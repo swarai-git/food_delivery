@@ -1,11 +1,3 @@
-// ============================================================
-// src/utils/apiResponse.js — Standardized API response helpers
-// ============================================================
-// WHY: Every API should return a consistent shape. If your
-// success response is { data: ... } sometimes and { result: ... }
-// other times, the frontend becomes unpredictable. This utility
-// enforces a contract: every response has { success, message, data }.
-// ============================================================
 
 /**
  * Send a success response

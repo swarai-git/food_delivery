@@ -1,16 +1,17 @@
-// src/components/admin/AdminSidebar.jsx
+
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard, UtensilsCrossed,
-  Users, ShoppingBag, LogOut,
+  Users, ShoppingBag, LogOut, Activity
 } from "lucide-react";
 import { useLogout } from "../../hooks/useAuth";
 
 const NAV_ITEMS = [
-  { to: "/admin",               label: "Dashboard",   icon: LayoutDashboard, end: true },
-  { to: "/admin/restaurants",   label: "Restaurants", icon: UtensilsCrossed             },
-  { to: "/admin/users",         label: "Users",       icon: Users                       },
-  { to: "/admin/orders",        label: "Orders",      icon: ShoppingBag                 },
+  { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/admin/analytics", label: "Analytics", icon: Activity },
+  { to: "/admin/restaurants", label: "Restaurants", icon: UtensilsCrossed },
+  { to: "/admin/users", label: "Users", icon: Users },
+  { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
 ];
 
 const AdminSidebar = () => {
@@ -39,10 +40,9 @@ const AdminSidebar = () => {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-5 py-3 text-sm font-medium transition-colors ${
-                    isActive
-                      ? "bg-primary-50 text-primary-600 border-r-2 border-primary-500"
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  `flex items-center gap-3 px-5 py-3 text-sm font-medium transition-colors ${isActive
+                    ? "bg-primary-50 text-primary-600 border-r-2 border-primary-500"
+                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                   }`
                 }
               >

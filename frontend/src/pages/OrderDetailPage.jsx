@@ -1,284 +1,407 @@
-// src/pages/OrderDetailPage.jsx
-import { useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+
+import { useParams, useNavigate, Link } from "react-router-dom";
 import {
-  ChevronLeft, Store, MapPin, CreditCard,
-  FileText, Clock, Wifi,
+  ArrowLeft, CheckCircle2, Clock, Package,
+  Bike, Home, XCircle, CreditCard, IndianRupee,
+  ReceiptText, AlertCircle, RefreshCw, Navigation,
 } from "lucide-react";
-import MainLayout from "../components/layout/MainLayout";
-import OrderStatusBadge from "../components/order/OrderStatusBadge";
-import OrderTimeline from "../components/order/OrderTimeline";
-import VegDot from "../components/common/VegDot";
+
+import { useOrder, useCancelOrder, useDownloadInvoice } from "../hooks/useOrders";
+import { usePaymentByOrderId, useMockPaymentCheckout } from "../hooks/usePayment";
+import MockPaymentModal from "../components/payment/MockPaymentModal";
+import useAuthStore from "../store/authStore";
+import PageSpinner from "../components/common/Spinner";
 import Button from "../components/common/Button";
-import { PageSpinner } from "../components/common/Spinner";
-import { useOrder, useCancelOrder } from "../hooks/useOrders";
-import { useOrderSocket } from "../hooks/useSocket";
+import { getSocket } from "../socket/socketClient";
 import { useQueryClient } from "@tanstack/react-query";
-import { formatCurrency, formatDate } from "../utils/format";
+import { useEffect } from "react";
 
-const CANCELLABLE = ["PENDING", "CONFIRMED"];
+const ORDER_STEPS = [
+  { status: "PENDING", label: "Order Placed", icon: ReceiptText },
+  { status: "CONFIRMED", label: "Confirmed", icon: CheckCircle2 },
+  { status: "PREPARING", label: "Preparing", icon: Package },
+  { status: "READY_FOR_PICKUP", label: "Ready", icon: Clock },
+  { status: "OUT_FOR_DELIVERY", label: "On the way", icon: Bike },
+  { status: "DELIVERED", label: "Delivered", icon: Home },
+];
 
-const Section = ({ title, icon: Icon, children }) => (
-  <div className="bg-white rounded-2xl shadow-card p-5">
-    <div className="flex items-center gap-2 mb-4">
-      {Icon && <Icon size={16} className="text-primary-500" />}
-      <h3 className="font-bold text-gray-900 text-sm uppercase tracking-wide">
-        {title}
-      </h3>
+const STATUS_ORDER = ORDER_STEPS.map((s) => s.status);
+
+const isCancelledOrRejected = (status) =>
+  status === "CANCELLED" || status === "REJECTED";
+
+const PAYMENT_STATUS_CONFIG = {
+  PAID: { label: "Paid", class: "bg-green-100 text-green-700", icon: CheckCircle2 },
+  PENDING: { label: "Pending", class: "bg-yellow-100 text-yellow-700", icon: Clock },
+  FAILED: { label: "Failed", class: "bg-red-100 text-red-700", icon: XCircle },
+  REFUNDED: { label: "Refunded", class: "bg-purple-100 text-purple-700", icon: RefreshCw },
+};
+
+const TimelineStep = ({ step, currentStatus, isLast }) => {
+  const currentIndex = STATUS_ORDER.indexOf(currentStatus);
+  const stepIndex = STATUS_ORDER.indexOf(step.status);
+  const isDone = stepIndex <= currentIndex;
+
+  // Fix: Only pulse "In progress" if it's the current step AND it's not a terminal state (like Delivered).
+  const isTerminal = currentStatus === "DELIVERED" || isCancelledOrRejected(currentStatus);
+  const isActive = stepIndex === currentIndex && !isTerminal;
+
+  const Icon = step.icon;
+
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex flex-col items-center">
+        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${isDone
+          ? isActive
+            ? "bg-red-500 text-white shadow-md shadow-red-200"
+            : "bg-green-500 text-white"
+          : "bg-gray-100 text-gray-400"
+          }`}>
+          {isDone && !isActive
+            ? <CheckCircle2 className="w-4 h-4" />
+            : <Icon className="w-4 h-4" />}
+        </div>
+        {!isLast && (
+          <div className={`w-0.5 h-8 mt-1 ${isDone ? "bg-green-400" : "bg-gray-200"}`} />
+        )}
+      </div>
+      <div className="pb-6">
+        <p className={`text-sm font-medium ${isDone ? "text-gray-900" : "text-gray-400"}`}>
+          {step.label}
+        </p>
+        {isActive && (
+          <p className="text-xs text-red-500 mt-0.5 animate-pulse">In progress</p>
+        )}
+      </div>
     </div>
-    {children}
-  </div>
-);
+  );
+};
 
-const OrderDetailPage = () => {
+const PaymentSection = ({ orderId, order }) => {
+  const { data: payment, isLoading } = usePaymentByOrderId(orderId);
+  const { openCheckout, isModalOpen, modalProps, isVerifying } = useMockPaymentCheckout();
+
+  if (isLoading) return (
+    <div className="card p-5 animate-pulse">
+      <div className="h-4 bg-gray-200 rounded w-1/3 mb-3" />
+      <div className="h-4 bg-gray-100 rounded w-2/3" />
+    </div>
+  );
+
+  if (!payment) return null;
+
+  const cfg = PAYMENT_STATUS_CONFIG[payment.status] ?? PAYMENT_STATUS_CONFIG.PENDING;
+  const CfgIcon = cfg.icon;
+
+  const canRetry =
+    payment.status !== "PAID" &&
+    order?.paymentMethod === "ONLINE" &&
+    order?.status === "PENDING";
+
+  return (
+    <>
+      <MockPaymentModal
+        isOpen={isModalOpen}
+        merchantName={order?.restaurant?.name ?? "QuickBite"}
+        {...modalProps}
+      />
+
+      <div className="card p-5">
+        <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
+          <CreditCard className="w-4 h-4 text-red-500" />
+          Payment
+        </h2>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-600">Status</span>
+            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full ${cfg.class}`}>
+              <CfgIcon className="w-3.5 h-3.5" />
+              {cfg.label}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-600">Method</span>
+            <span className="text-sm font-medium text-gray-900">
+              {payment.method === "ONLINE" ? "Online Payment" : "Cash on Delivery"}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-600">Amount</span>
+            <span className="text-sm font-semibold text-gray-900 flex items-center gap-0.5">
+              <IndianRupee className="w-3.5 h-3.5" />
+              {payment.amount.toFixed(0)}
+            </span>
+          </div>
+
+          {payment.gatewayPaymentId && (
+            <div className="flex items-start justify-between gap-4">
+              <span className="text-sm text-gray-600 flex-shrink-0">Payment ID</span>
+              <span className="text-xs font-mono text-gray-500 text-right break-all">
+                {payment.gatewayPaymentId}
+              </span>
+            </div>
+          )}
+
+          {payment.failureReason && (
+            <div className="flex items-start gap-2 mt-2 p-3 rounded-lg bg-red-50 border border-red-100">
+              <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-red-600">{payment.failureReason}</p>
+            </div>
+          )}
+
+          {canRetry && (
+            <Button
+              variant="primary"
+              fullWidth
+              className="mt-3"
+              loading={isVerifying}
+              onClick={() => openCheckout({
+                orderId,
+                amount: order?.totalAmount ?? 0,
+                orderNumber: orderId.slice(0, 8).toUpperCase(),
+              })}
+            >
+              Retry Payment
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default function OrderDetailPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
   const { data: order, isLoading } = useOrder(orderId);
   const { mutate: cancelOrder, isPending: cancelling } = useCancelOrder();
+  const { mutate: downloadInvoice, isPending: downloadingInvoice } = useDownloadInvoice();
+  const { isAuthenticated } = useAuthStore();
 
-  // Live socket updates — invalidates React Query cache when status changes
-  const handleStatusUpdate = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["order", orderId] });
-  }, [orderId, queryClient]);
+  useEffect(() => {
+    if (!orderId || !isAuthenticated) return;
 
-  useOrderSocket(orderId, handleStatusUpdate);
+    const socket = getSocket();
+    if (!socket) return;
 
-  if (isLoading) return <MainLayout><PageSpinner /></MainLayout>;
+    // Join the order's tracking room to receive updates on this page too
+    socket.emit("customer:join", { orderId: orderId });
 
-  if (!order) {
-    return (
-      <MainLayout>
-        <div className="text-center py-20 text-gray-500">Order not found.</div>
-      </MainLayout>
-    );
-  }
+    const handleStatusUpdate = () => {
+      queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["payments", "order", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+    };
 
-  const canCancel = CANCELLABLE.includes(order.status);
-  const isActive  = !["DELIVERED", "CANCELLED", "REJECTED"].includes(order.status);
+    socket.on("order:status_updated", handleStatusUpdate);
+    socket.on("order:delivered", handleStatusUpdate);
+
+    return () => {
+      socket.off("order:status_updated", handleStatusUpdate);
+      socket.off("order:delivered", handleStatusUpdate);
+    };
+  }, [orderId, isAuthenticated, queryClient]);
+
+  if (isLoading) return <PageSpinner />;
+
+  if (!order) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <p className="text-gray-500">Order not found.</p>
+    </div>
+  );
+
+  const canCancel = order.status === "PENDING" || order.status === "CONFIRMED";
+  const isCancelled = isCancelledOrRejected(order.status);
 
   return (
-    <MainLayout>
-      <div className="max-w-4xl mx-auto px-4 py-6">
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-4xl mx-auto px-4 py-8">
 
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate("/orders")}
-              className="p-2 hover:bg-gray-100 rounded-xl transition-colors"
-            >
-              <ChevronLeft size={20} className="text-gray-600" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-black text-gray-900">Order Detail</h1>
-                {/* Live tracking badge — only shown for active orders */}
-                {isActive && (
-                  <span className="flex items-center gap-1 text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">
-                    <Wifi size={10} className="animate-pulse" />
-                    Live
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-gray-400 font-mono mt-0.5">
-                #{order.id.slice(0, 8).toUpperCase()}
-              </p>
-            </div>
+        <button
+          onClick={() => navigate("/orders")}
+          className="flex items-center gap-2 text-gray-500 hover:text-gray-900 mb-6 transition-colors text-sm"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Orders
+        </button>
+
+        <div className="flex items-start justify-between mb-6">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">
+              Order #{order.id.slice(0, 8).toUpperCase()}
+            </h1>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {new Date(order.createdAt).toLocaleString("en-IN", {
+                day: "2-digit", month: "short", year: "numeric",
+                hour: "2-digit", minute: "2-digit",
+              })}
+            </p>
           </div>
-          <OrderStatusBadge status={order.status} size="lg" />
+          <span className={`text-xs font-semibold px-3 py-1.5 rounded-full ${isCancelled
+            ? "bg-red-100 text-red-700"
+            : order.status === "DELIVERED"
+              ? "bg-green-100 text-green-700"
+              : "bg-yellow-100 text-yellow-700"
+            }`}>
+            {order.status.replace(/_/g, " ")}
+          </span>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
-          {/* ── Left column ───────────────────────────────── */}
-          <div className="flex-1 space-y-4">
+          <div className="lg:col-span-2 space-y-4">
 
-            {/* Restaurant */}
-            <Section title="Restaurant" icon={Store}>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-primary-100 rounded-xl flex items-center justify-center">
-                  <Store size={22} className="text-primary-500" />
-                </div>
-                <div>
-                  <p className="font-bold text-gray-900">
-                    {order.restaurant?.name}
-                  </p>
-                  <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-                    <Clock size={11} />
-                    Ordered on {formatDate(order.createdAt)}
-                  </p>
+            {!isCancelled ? (
+              <div className="card p-5">
+                <h2 className="font-semibold text-gray-900 mb-5">Order Tracking</h2>
+                {ORDER_STEPS.map((step, i) => (
+                  <TimelineStep
+                    key={step.status}
+                    step={step}
+                    currentStatus={order.status}
+                    isLast={i === ORDER_STEPS.length - 1}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="card p-5">
+                <div className="flex items-center gap-3 text-red-600">
+                  <XCircle className="w-6 h-6" />
+                  <div>
+                    <p className="font-semibold">
+                      Order {order.status === "REJECTED" ? "Rejected" : "Cancelled"}
+                    </p>
+                    {order.cancelledAt && (
+                      <p className="text-sm text-gray-500">
+                        {new Date(order.cancelledAt).toLocaleString("en-IN")}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
-            </Section>
+            )}
 
-            {/* Items */}
-            <Section title="Items Ordered" icon={FileText}>
+            <div className="card p-5">
+              <h2 className="font-semibold text-gray-900 mb-4">
+                {order.restaurant?.name}
+              </h2>
               <div className="space-y-3">
                 {order.orderItems?.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3"
-                  >
-                    <VegDot isVeg={item.menuItem?.isVeg ?? true} size="sm" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 line-clamp-1">
-                        {item.itemName}
-                      </p>
-                      <p className="text-xs text-gray-400">
-                        {formatCurrency(item.itemPrice)} × {item.quantity}
-                      </p>
-                    </div>
-                    <p className="text-sm font-bold text-gray-800">
-                      {formatCurrency(item.itemPrice * item.quantity)}
-                    </p>
+                  <div key={item.id} className="flex justify-between text-sm">
+                    <span className="text-gray-700">
+                      {item.quantity}× {item.itemName}
+                    </span>
+                    <span className="font-medium text-gray-900">
+                      ₹{(item.itemPrice * item.quantity).toFixed(0)}
+                    </span>
                   </div>
                 ))}
               </div>
 
-              {/* Bill */}
-              <div className="mt-4 pt-4 border-t border-dashed border-gray-200 space-y-2 text-sm">
-                <div className="flex justify-between text-gray-600">
-                  <span>Item total</span>
-                  <span>{formatCurrency(order.subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-gray-600">
-                  <span>Delivery fee</span>
-                  <span>{formatCurrency(order.deliveryFee)}</span>
-                </div>
-                <div className="flex justify-between text-gray-600">
-                  <span>GST</span>
-                  <span>{formatCurrency(order.taxAmount)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-base pt-1 border-t border-gray-200">
-                  <span>Total Paid</span>
-                  <span className="text-primary-500">
-                    {formatCurrency(order.totalAmount)}
-                  </span>
+              <div className="mt-4 pt-4 border-t border-gray-100 space-y-1.5">
+                {[
+                  { label: "Subtotal", value: `₹${(order.subtotal ?? 0).toFixed(0)}` },
+                  { label: "Delivery fee", value: order.deliveryFee === 0 ? "Free" : `₹${(order.deliveryFee ?? 0).toFixed(0)}` },
+                  { label: "GST (5%)", value: `₹${(order.taxAmount ?? 0).toFixed(0)}` },
+                ].map((row) => (
+                  <div key={row.label} className="flex justify-between text-sm text-gray-600">
+                    <span>{row.label}</span>
+                    <span>{row.value}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between text-base font-bold text-gray-900 pt-2 border-t border-gray-200">
+                  <span>Total</span>
+                  <span>₹{(order.totalAmount ?? 0).toFixed(0)}</span>
                 </div>
               </div>
-            </Section>
+            </div>
 
-            {/* Delivery address */}
-            <Section title="Delivery Address" icon={MapPin}>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                {order.deliveryAddress}
-              </p>
-            </Section>
+            <div className="card p-5">
+              <h2 className="font-semibold text-gray-900 mb-2">Delivery Address</h2>
+              <p className="text-sm text-gray-600 leading-relaxed">{order.deliveryAddress}</p>
+            </div>
 
-            {/* Payment */}
-            <Section title="Payment" icon={CreditCard}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">
-                    {order.paymentMethod === "CASH_ON_DELIVERY"
-                      ? "Cash on Delivery"
-                      : "Online Payment"}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {order.payment?.paidAt
-                      ? `Paid on ${formatDate(order.payment.paidAt)}`
-                      : "Payment pending"}
-                  </p>
-                </div>
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                  order.paymentStatus === "PAID"
-                    ? "bg-green-100 text-green-700"
-                    : order.paymentStatus === "FAILED"
-                    ? "bg-red-100 text-red-600"
-                    : "bg-yellow-100 text-yellow-700"
-                }`}>
-                  {order.paymentStatus}
-                </span>
-              </div>
-            </Section>
-
-            {/* Special instructions */}
             {order.specialInstructions && (
-              <Section title="Special Instructions" icon={FileText}>
-                <p className="text-sm text-gray-600 italic">
-                  "{order.specialInstructions}"
-                </p>
-              </Section>
+              <div className="card p-5">
+                <h2 className="font-semibold text-gray-900 mb-2">Special Instructions</h2>
+                <p className="text-sm text-gray-600 italic">"{order.specialInstructions}"</p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+
+            <PaymentSection orderId={orderId} order={order} />
+
+            {order.status === "OUT_FOR_DELIVERY" && (
+              <Link
+                to={`/orders/${orderId}/track`}
+                className="flex items-center justify-center gap-2 w-full bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors"
+              >
+                <Navigation className="w-4 h-4 animate-pulse" />
+                Track Live Location
+              </Link>
             )}
 
-            {/* Cancel button */}
             {canCancel && (
-              <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold text-red-700">
-                    Need to cancel?
-                  </p>
-                  <p className="text-xs text-red-500 mt-0.5">
-                    You can cancel while the order hasn't started preparation.
-                  </p>
-                </div>
+              <div className="card p-5">
+                <h2 className="font-semibold text-gray-900 mb-1">Need to cancel?</h2>
+                <p className="text-xs text-gray-500 mb-3">
+                  You can cancel before the restaurant starts preparing.
+                </p>
                 <Button
                   variant="danger"
-                  size="sm"
+                  fullWidth
                   loading={cancelling}
-                  onClick={() => cancelOrder(order.id)}
+                  onClick={() => cancelOrder(orderId)}
                 >
                   Cancel Order
                 </Button>
               </div>
             )}
-          </div>
 
-          {/* ── Right column: Timeline ────────────────────── */}
-          <div className="lg:w-72 flex-shrink-0">
-            <div className="bg-white rounded-2xl shadow-card p-5 sticky top-20">
-              <h3 className="font-bold text-gray-900 text-sm uppercase tracking-wide mb-5">
-                Order Progress
-              </h3>
-              <OrderTimeline status={order.status} />
-
-              {/* Timestamps */}
-              <div className="mt-5 pt-4 border-t border-gray-100 space-y-2">
-                <div className="flex justify-between text-xs text-gray-500">
-                  <span>Placed</span>
-                  <span>{formatDate(order.createdAt)}</span>
-                </div>
-                {order.confirmedAt && (
-                  <div className="flex justify-between text-xs text-gray-500">
-                    <span>Confirmed</span>
-                    <span>{formatDate(order.confirmedAt)}</span>
-                  </div>
-                )}
-                {order.deliveredAt && (
-                  <div className="flex justify-between text-xs text-green-600 font-medium">
-                    <span>Delivered</span>
-                    <span>{formatDate(order.deliveredAt)}</span>
-                  </div>
-                )}
-                {order.cancelledAt && (
-                  <div className="flex justify-between text-xs text-red-500">
-                    <span>Cancelled</span>
-                    <span>{formatDate(order.cancelledAt)}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Reorder button */}
-              {order.status === "DELIVERED" && (
+            {order.status === "DELIVERED" && (
+              <div className="card p-5">
+                <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2">
+                  <ReceiptText className="w-4 h-4 text-blue-500" />
+                  Order Invoice
+                </h2>
+                <p className="text-xs text-gray-500 mb-3">
+                  Download a PDF copy of your invoice for this order.
+                </p>
                 <Button
-                  variant="outline"
+                  variant="primary"
                   fullWidth
-                  size="sm"
-                  className="mt-4"
-                  onClick={() =>
-                    navigate(`/restaurants/${order.restaurantId}`)
-                  }
+                  loading={downloadingInvoice}
+                  onClick={() => downloadInvoice(orderId)}
                 >
-                  Reorder from {order.restaurant?.name}
+                  Download Invoice
                 </Button>
-              )}
+              </div>
+            )}
+
+            <div className="card p-5">
+              <p className="text-xs text-gray-500 text-center">
+                Having issues?{" "}
+                <button className="text-red-500 hover:underline font-medium">
+                  Contact Support
+                </button>
+              </p>
             </div>
           </div>
         </div>
       </div>
-    </MainLayout>
+    </div>
   );
-};
+}
 
-export default OrderDetailPage;
+
+
+
+
+
+

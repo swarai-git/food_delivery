@@ -1,6 +1,3 @@
-// ============================================================
-// src/validators/restaurant.validators.js
-// ============================================================
 
 import { body, query } from "express-validator";
 
